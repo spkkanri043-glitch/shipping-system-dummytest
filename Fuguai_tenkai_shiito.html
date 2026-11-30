@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-0r73l91UWdkWBFhitGs6QE6zY+RfK1qlewryDBNKGgk=' 'sha256-Fwo2VbzKM8lcrpw2kAul4ObVDKDzUvDHvanFvD5F8Nc='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-0r73l91UWdkWBFhitGs6QE6zY+RfK1qlewryDBNKGgk=' 'sha256-TrcR1g90u9TbDryFtm4tGHMRvv6Kn2sYxzEbvBc/m0M='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { closeTab()
@@ -241,6 +241,21 @@ td { padding: 11px 12px; font-size: 13px; vertical-align: middle; }
 .spinner { width: 30px; height: 30px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .empty { text-align: center; padding: 50px; color: var(--text3); }
+
+/* ★2026-11-30 マスターだけ：未確認の人 */
+.mu-panel { margin-bottom: 14px; }
+.mu-panel.hidden { display: none; }
+.mu-body { padding: 12px 16px; }
+.mu-note { font-size: 12px; color: var(--text2); margin-bottom: 10px; line-height: 1.6; }
+.mu-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.mu-person { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 13px; cursor: pointer; color: var(--text); }
+.mu-person.active { border-color: var(--danger); background: var(--danger-light); }
+.mu-person-count { font-weight: 700; color: var(--danger); }
+.mu-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--danger); }
+.mu-filter.hidden { display: none; }
+.mu-count { font-weight: 700; color: var(--danger); white-space: nowrap; }
+.mu-count.zero { color: var(--ok); }
+.mu-names { background: var(--surface2); border-radius: var(--radius); padding: 12px; margin-bottom: 14px; font-size: 13px; line-height: 1.8; }
 </style>
 </head>
 <body>
@@ -290,6 +305,26 @@ td { padding: 11px 12px; font-size: 13px; vertical-align: middle; }
     <div class="stat-card my-unconfirmed"><div class="stat-label">あなたの未確認</div><div class="stat-value" id="stat-my-unconfirmed">—</div></div>
     <div class="stat-card confirmed"><div class="stat-label">全員確認済み</div><div class="stat-value" id="stat-confirmed">—</div></div>
     <div class="stat-card today"><div class="stat-label">本日発生</div><div class="stat-value" id="stat-today">—</div></div>
+  </div>
+
+  <!-- ★2026-11-30 マスターだけ：誰が未確認か -->
+  <div class="table-wrap mu-panel hidden" id="mu-panel">
+    <div class="table-header">
+      <div class="table-title">👀 未確認の人（マスターだけに表示）</div>
+      <select class="filter-select" id="mu-period">
+        <option value="7">直近7日</option>
+        <option value="30" selected>直近30日</option>
+        <option value="all">全部</option>
+      </select>
+    </div>
+    <div class="mu-body">
+      <div class="mu-note" id="mu-note"></div>
+      <div class="mu-list" id="mu-list"></div>
+      <div class="mu-filter hidden" id="mu-filter">
+        <span id="mu-filter-text"></span>
+        <button class="btn-cancel" id="mu-filter-clear" type="button">絞り込みを外す</button>
+      </div>
+    </div>
   </div>
 
   <div class="toolbar">
@@ -381,6 +416,12 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbyTbAs19IzWjpKvYxmAjNku
 let currentUser = null;
 let allRecords  = [];
 let confirmLogs = {};
+// ★2026-11-30 マスターだけ：誰が未確認か（名簿＝getEmployees。今も全員が読める名簿と確認ログから数える＝見た目の制限）
+let viewerRole_     = '';    // whoami の役割（「ユーザー選択」で表示を切り替えても変えない）
+let employees_      = [];
+let employeesError_ = '';
+let muPerson_       = '';    // 人で絞り込み中（名簿の id か名前）
+function isMaster_() { return viewerRole_ === 'master'; }
 
 // ══ SSO署名トークン（ポータルが #sso= で受け渡す） ══
 const AUTH_TOKEN_KEY = 'kpk_fuguai_token';
@@ -401,6 +442,8 @@ function handleUnauthorized_() {
   clearPrivatePhotoViews_();
   closeModal();
   allRecords = []; confirmLogs = {}; currentUser = null;
+  viewerRole_ = ''; employees_ = []; employeesError_ = ''; muPerson_ = '';
+  const mu = document.getElementById('mu-panel'); if (mu) mu.classList.add('hidden');
   document.getElementById('modal-body').replaceChildren();
   setTableArea('<div class="empty">業務管理ポータルからご利用ください</div>');
   clearBrowserBusinessData_();
@@ -431,7 +474,7 @@ async function gasCall_(action, payload) {
 window.addEventListener('DOMContentLoaded', async () => {
   const user = AUTH_TOKEN ? await gasCall_('whoami', {}) : null;
   if (user && user.ok === true && typeof user.id === 'string' && user.id &&
-      ['staff','leader','admin','master'].includes(user.role)) currentUser = {id:user.id, name:String(user.name || user.id)};
+      ['staff','leader','admin','master'].includes(user.role)) { currentUser = {id:user.id, name:String(user.name || user.id)}; viewerRole_ = user.role; }
   else handleUnauthorized_();
   const sp = document.getElementById('setup-panel'); if (sp) sp.classList.add('hidden');
   if (currentUser) document.getElementById('current-user-name').textContent = currentUser.name;
@@ -457,6 +500,12 @@ async function loadData() {
       if (!confirmLogs[log.recordId]) confirmLogs[log.recordId] = [];
       confirmLogs[log.recordId].push(log);
     });
+    // ★2026-11-30 マスターだけ名簿を読む（読めなくても一覧はふつうに出す）
+    if (isMaster_()) {
+      const d3 = await gasCall_('getEmployees', {});
+      if (d3 && Array.isArray(d3.employees)) { employees_ = cleanEmployees_(d3.employees); employeesError_ = ''; }
+      else { employees_ = []; employeesError_ = '名簿（employees）を読めませんでした。🔄 更新でもう一度読みます'; }
+    }
     updateStats(); applyFilter();
   } catch(e) {
     setTableArea('<div class="empty">❌ データ取得失敗<br><small>GAS URLを確認してください</small></div>');
@@ -521,14 +570,85 @@ function updateStats() {
   } else {
     newMyAlertEl.classList.add('hidden');
   }
+  renderMasterUnread_();   // ★2026-11-30 マスターだけ：誰が未確認か
+}
+
+// ══ ★2026-11-30 マスターだけ：誰が未確認か ══
+//   名簿は作業報告書のスプレッドシートの employees シート（getEmployees）。確認ログと「ID か名前」で照らす。
+//   名前は文字として出す（textContent・escapeHtml）。
+function cleanEmployees_(list) {
+  const seen = new Set(), out = [];
+  (list || []).forEach(e => {
+    const id = String((e && e.id) || '').trim(), name = String((e && e.name) || '').trim();
+    if (!name) return;
+    const key = id || ('name:' + name);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ id: id, name: name, key: key });
+  });
+  return out;
+}
+function empConfirmed_(emp, logs) {
+  return logs.some(l => (emp.id && l.userId && String(l.userId) === emp.id) || (l.name && String(l.name) === emp.name));
+}
+function unconfirmedPeople_(recordId) {
+  const logs = confirmLogs[recordId] || [];
+  return employees_.filter(e => !empConfirmed_(e, logs));
+}
+// 発生日（yyyy/MM/dd …）が期間の中か。期間＝直近7日・30日・全部（日付の無い行は「全部」のときだけ）
+function inMuPeriod_(r) {
+  const sel = document.getElementById('mu-period');
+  const v = sel ? sel.value : '30';
+  if (v === 'all') return true;
+  const m = String(r.date || '').match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+  if (!m) return false;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - (Number(v) - 1));
+  return d.getTime() >= from.getTime();
+}
+function renderMasterUnread_() {
+  const panel = document.getElementById('mu-panel');
+  if (!panel) return;
+  if (!isMaster_()) { panel.classList.add('hidden'); return; }
+  panel.classList.remove('hidden');
+  const note = document.getElementById('mu-note'), list = document.getElementById('mu-list');
+  list.replaceChildren();
+  if (employeesError_) { note.textContent = employeesError_; updateMuFilter_(); return; }
+  const recs = allRecords.filter(inMuPeriod_);
+  const counts = employees_.map(e => ({ e: e, n: recs.filter(r => !empConfirmed_(e, confirmLogs[r.id] || [])).length }))
+    .filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.e.name.localeCompare(b.e.name, 'ja'));
+  note.textContent = '期間の不具合 ' + recs.length + '件・名簿 ' + employees_.length + '人のうち、未確認がある人 ' + counts.length + '人。名前を押すと、その人が未確認の不具合だけを下に出します。';
+  if (!employees_.length) note.textContent = '名簿（employees）に人がいません。';
+  else if (!counts.length) note.textContent = '期間の不具合 ' + recs.length + '件は、名簿の全員（' + employees_.length + '人）が確認済みです。';
+  counts.forEach(x => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mu-person' + (muPerson_ === x.e.key ? ' active' : '');
+    b.dataset.muKey = x.e.key;
+    const nm = document.createElement('span'); nm.textContent = x.e.name;
+    const ct = document.createElement('span'); ct.className = 'mu-person-count'; ct.textContent = '未確認 ' + x.n + '件';
+    b.append(nm, ct);
+    list.appendChild(b);
+  });
+  updateMuFilter_();
+}
+function updateMuFilter_() {
+  const box = document.getElementById('mu-filter');
+  if (!box) return;
+  const emp = employees_.find(e => e.key === muPerson_);
+  if (!isMaster_() || !emp) { box.classList.add('hidden'); return; }
+  document.getElementById('mu-filter-text').textContent = '絞り込み中：' + emp.name + ' さんが未確認の不具合（' + document.getElementById('mu-period').selectedOptions[0].textContent + '）';
+  box.classList.remove('hidden');
 }
 
 function applyFilter() {
   const q      = document.getElementById('search-input').value.toLowerCase();
   const status = document.getElementById('filter-status').value;
+  const muEmp  = isMaster_() ? employees_.find(e => e.key === muPerson_) : null;
   const filtered = allRecords.filter(r => {
     const logs = confirmLogs[r.id] || [];
     const myDone = iConfirmed(r.id);
+    if (muEmp && (!inMuPeriod_(r) || empConfirmed_(muEmp, logs))) return false;   // ★2026-11-30 人で絞り込み
     if (status === 'my'   && myDone) return false;
     if (status === 'none' && logs.length > 0) return false;
     if (status === 'all'  && !myDone) return false;
@@ -557,6 +677,9 @@ function renderTable(records) {
   if (records.length === 0) { setTableArea('<div class="empty">📋 該当する不具合がありません</div>'); return; }
 
   // ★XSS対策：保存データはエスケープ。行クリックは data-detail-id ＋委譲（インラインonclickに文字列を入れない）。
+  // ★2026-11-30 マスターだけ：未確認の人数（名簿を読めたときだけ）
+  const showMu = isMaster_() && !employeesError_ && employees_.length > 0;
+  const muCell = r => { const n = unconfirmedPeople_(r.id).length; return `<span class="mu-count${n ? '' : ' zero'}">${n ? '未確認 ' + n + '人' : '全員確認'}</span>`; };
   // PC テーブル
   const pcRows = records.map(r => {
     const hasPhoto = defectPhotoItems_(r).length > 0;
@@ -569,6 +692,7 @@ function renderTable(records) {
       <td>${escapeHtml(r.defectType || '—')}</td>
       <td class="td-count">${Number(r.defectCount)||0}</td>
       <td>${getStatusBadge(r.id)}</td>
+      ${showMu ? `<td>${muCell(r)}</td>` : ''}
       <td>${hasPhoto ? '📷' : '—'}</td>
     </tr>`;
   }).join('');
@@ -590,6 +714,7 @@ function renderTable(records) {
       <div class="card-defect">${escapeHtml(r.defectType || '—')}</div>
       <div class="card-bottom" style="margin-top:6px">
         <div class="card-date">${escapeHtml(r.date ? r.date.slice(0,10) : '—')}</div>
+        ${showMu ? muCell(r) : ''}
         ${getStatusBadge(r.id)}
       </div>
     </div>`;
@@ -600,7 +725,7 @@ function renderTable(records) {
       <table>
         <thead><tr>
           <th>発生日</th><th>担当者</th><th>品番</th><th>取引先</th>
-          <th>不具合内容</th><th>不良数</th><th>確認状況</th><th>写真</th>
+          <th>不具合内容</th><th>不良数</th><th>確認状況</th>${showMu ? '<th>未確認の人</th>' : ''}<th>写真</th>
         </tr></thead>
         <tbody>${pcRows}</tbody>
       </table>
@@ -657,6 +782,7 @@ async function openDetail(id) {
     <div class="photo-row" id="defect-private-photos"></div>
     <div class="section-title">✅ 確認ログ（${logs.length}名）</div>
     <div class="confirm-log">${logHtml}</div>
+    ${muDetailHtml_(r.id)}
     ${currentUser
       ? `<div class="confirm-area">
           <div class="confirm-note">${myDone ? 'あなたは確認済みです' : 'この不具合内容を確認しましたか？'}</div>
@@ -674,6 +800,15 @@ async function openDetail(id) {
   const cbtn = document.getElementById('confirm-btn');
   if (cbtn && !cbtn.disabled) cbtn.addEventListener('click', () => confirmRecord(id));
   await renderPrivatePhotos_(document.getElementById('defect-private-photos'), defectPhotoItems_(r));
+}
+
+// ★2026-11-30 マスターだけ：詳細に「未確認の人」
+function muDetailHtml_(recordId) {
+  if (!isMaster_()) return '';
+  if (employeesError_) return `<div class="section-title">👀 未確認の人（マスターだけに表示）</div><div class="mu-names">${escapeHtml(employeesError_)}</div>`;
+  const people = unconfirmedPeople_(recordId);
+  return `<div class="section-title">👀 未確認の人（${people.length}名・マスターだけに表示）</div>
+    <div class="mu-names">${people.length ? people.map(e => escapeHtml(e.name)).join('、') : '名簿の全員が確認済みです'}</div>`;
 }
 
 function closeModal() {
@@ -748,6 +883,15 @@ function showToast(msg, type='') {
 }
 
 document.getElementById('detail-modal').addEventListener('click', e => { if (e.target === document.getElementById('detail-modal')) closeModal(); });
+// ★2026-11-30 マスターだけ：期間の切り替え・人で絞り込む・絞り込みを外す
+document.getElementById('mu-period').addEventListener('change', () => { renderMasterUnread_(); applyFilter(); });
+document.getElementById('mu-list').addEventListener('click', e => {
+  const b = e.target.closest('.mu-person');
+  if (!b) return;
+  muPerson_ = muPerson_ === b.dataset.muKey ? '' : b.dataset.muKey;
+  renderMasterUnread_(); applyFilter();
+});
+document.getElementById('mu-filter-clear').addEventListener('click', () => { muPerson_ = ''; renderMasterUnread_(); applyFilter(); });
 document.getElementById('user-modal').addEventListener('click', e => { if (e.target === document.getElementById('user-modal')) closeUserModal(); });
 
 function closeTab() {
