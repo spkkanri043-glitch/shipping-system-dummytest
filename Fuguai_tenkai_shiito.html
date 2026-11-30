@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-0r73l91UWdkWBFhitGs6QE6zY+RfK1qlewryDBNKGgk=' 'sha256-TrcR1g90u9TbDryFtm4tGHMRvv6Kn2sYxzEbvBc/m0M='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-0r73l91UWdkWBFhitGs6QE6zY+RfK1qlewryDBNKGgk=' 'sha256-FkWOc1pbSXbL8i457dX1sPnTkjbiicr3+PIW6C1YDE8='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { closeTab()
@@ -588,6 +588,7 @@ function cleanEmployees_(list) {
   });
   return out;
 }
+const MU_EMPTY_ROSTER_ = '名簿（employees シート）に人がいないため、未確認の人を数えられません。';
 function empConfirmed_(emp, logs) {
   return logs.some(l => (emp.id && l.userId && String(l.userId) === emp.id) || (l.name && String(l.name) === emp.name));
 }
@@ -618,7 +619,7 @@ function renderMasterUnread_() {
   const counts = employees_.map(e => ({ e: e, n: recs.filter(r => !empConfirmed_(e, confirmLogs[r.id] || [])).length }))
     .filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.e.name.localeCompare(b.e.name, 'ja'));
   note.textContent = '期間の不具合 ' + recs.length + '件・名簿 ' + employees_.length + '人のうち、未確認がある人 ' + counts.length + '人。名前を押すと、その人が未確認の不具合だけを下に出します。';
-  if (!employees_.length) note.textContent = '名簿（employees）に人がいません。';
+  if (!employees_.length) note.textContent = MU_EMPTY_ROSTER_;
   else if (!counts.length) note.textContent = '期間の不具合 ' + recs.length + '件は、名簿の全員（' + employees_.length + '人）が確認済みです。';
   counts.forEach(x => {
     const b = document.createElement('button');
@@ -806,6 +807,8 @@ async function openDetail(id) {
 function muDetailHtml_(recordId) {
   if (!isMaster_()) return '';
   if (employeesError_) return `<div class="section-title">👀 未確認の人（マスターだけに表示）</div><div class="mu-names">${escapeHtml(employeesError_)}</div>`;
+  // ★2026-11-30b 名簿が空のときは「全員確認済み」と言わない（数えられない）
+  if (!employees_.length) return `<div class="section-title">👀 未確認の人（マスターだけに表示）</div><div class="mu-names">${escapeHtml(MU_EMPTY_ROSTER_)}</div>`;
   const people = unconfirmedPeople_(recordId);
   return `<div class="section-title">👀 未確認の人（${people.length}名・マスターだけに表示）</div>
     <div class="mu-names">${people.length ? people.map(e => escapeHtml(e.name)).join('、') : '名簿の全員が確認済みです'}</div>`;
