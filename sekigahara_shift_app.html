@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-0zFk5+PBVqjyrv4ihP7Wp8bqoFVwBivWwSBRcJWzn7Y='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-Pz4nqfVF/s3x69OwIZbrg5DvcNtYxF9HQ/XrmuRpUDc='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -616,6 +616,7 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
 
     <!-- SHIFT TABLE -->
     <div class="pg" id="pg-sh">
+      <div id="sh-notice"></div>
       <div class="stbar">
         <div class="dtabs" id="dt">
           <div class="dtab on" data-csp-click="h15" data-csp-source-click="setD('all',this)">全体</div>
@@ -1450,6 +1451,14 @@ function withoutEmployeePassword_(employee) {
   const { pw, password, ...publicEmployee } = employee;
   return publicEmployee;
 }
+// ★2026-12-02 社員ID を文字にそろえる。初期に数字の ID で保存された人がいると、画面の比べ方（x.id===id。id は data-* 属性の文字）で
+//   見つからず、連携（「シフトの従業員が見つかりません」）・削除（何も起きない）・編集ができなかった。
+//   GAS は String(e.id) で比べ、保存の差分（buildPatch_）も String(e.id) で作るので、そろえても余計な変更は送らない。
+function withStringEmployeeId_(employee) {
+  const e = withoutEmployeePassword_(employee);
+  if (typeof e.id === 'number' && Number.isSafeInteger(e.id)) e.id = String(e.id);
+  return e;
+}
 function nextEmpId_(){
   // 既存のEMPLOYEES・SHIFTSと衝突しないIDを採番する。
   // ※_eid は再読込で1に戻るため、番号だけに頼ると既存IDを再利用して
@@ -1690,6 +1699,8 @@ function rDB(){
   // 申請バッジ一括更新
   updAllBadges();
   let al='',ac=0,otc=0;
+  // 次のシフトの締め切り（管理者・マスターだけ。件数のカードには数えない）
+  if(isA)al+=shiftDeadlineAlertHtml_();
   // アラート：管理者は全員分、従業員は自分のみ
   const alertTargets=isA?EMPLOYEES:(cUser?EMPLOYEES.filter(e=>String(e.id)===String(cUser.id)):[]);
   alertTargets.forEach(e=>{
@@ -1728,6 +1739,60 @@ function shiftPeriodLabel(){
 // キーボードナビ用: 期間の全dateKeyリスト
 function shiftDayKeys(){return shiftPeriod().map(({y,m,d})=>dkey(y,m,d));}
 
+// ══ 次のシフトの締め切り（画面の表示だけ・2026-12-05） ══
+// 期は21日〜翌月20日。次の期のシフトは「21日の1週間前＝14日」までに出す。
+//   7日〜14日：管理者に黄色で「14日までに出してください（あと◯日）」
+//   15日〜20日：次の期に勤務（A〜J・X・P）が1件も無いときだけ赤で「期限を過ぎました」
+//     （承認された有給・休出・振替の休みは管理者が出したシフトではないので数えない）
+//   21日〜翌6日：出さない
+const SHIFT_DEADLINE_DAY_ = 14;
+const SHIFT_REMIND_FROM_DAY_ = 7;
+const SHIFT_WORK_TYPES_ = ['A','B','C','D','E','F','G','H','X','J','P'];
+const SHIFT_NOTICE_TEXT_ = '📢 翌月のシフトは1週間前に告知します（変更の可能性あり）';
+function nextShiftHasWork_(y,m){
+  // 次の期＝y年m月21日〜翌月20日（mは0始まり）
+  let ny=y,nm=m+1;if(nm>11){nm=0;ny++;}
+  const keys=[];
+  const dim=new Date(y,m+1,0).getDate();
+  for(let d=21;d<=dim;d++)keys.push(dkey(y,m,d));
+  for(let d=1;d<=20;d++)keys.push(dkey(ny,nm,d));
+  return EMPLOYEES.some(e=>{
+    const s=(e&&SHIFTS[e.id])||{};
+    return keys.some(k=>s[k]&&SHIFT_WORK_TYPES_.indexOf(s[k].type)>=0);
+  });
+}
+function nextShiftDeadline_(today){
+  const y=today.getFullYear(),m=today.getMonth(),d=today.getDate();
+  if(d<SHIFT_REMIND_FROM_DAY_||d>20)return null;
+  let nm=m+1;if(nm>11)nm=0;
+  const wd='日月火水木金土'[new Date(y,m,SHIFT_DEADLINE_DAY_).getDay()];
+  const info={
+    period:`${m+1}/21〜${nm+1}/20`,
+    deadline:`${m+1}/${SHIFT_DEADLINE_DAY_}（${wd}）`,
+    left:SHIFT_DEADLINE_DAY_-d
+  };
+  if(d<=SHIFT_DEADLINE_DAY_){info.level='warn';return info;}
+  // 期限後は読み込みが済んでから判断する（読み込み前の空の表で「入っていない」と出さない）
+  if(!SHIFT_DATA_READY||nextShiftHasWork_(y,m))return null;
+  info.level='over';
+  return info;
+}
+function shiftDeadlineAlertHtml_(){
+  const info=nextShiftDeadline_(TODAY);
+  if(!info)return '';
+  if(info.level==='warn'){
+    const left=info.left>0?`あと${info.left}日`:'今日が期限です';
+    return `<div class="al aw">📅 次のシフト（${escapeHtml(info.period)}）は <strong>${escapeHtml(info.deadline)}</strong> までに出してください（${left}）</div>`;
+  }
+  return `<div class="al ar">⚠ 期限の <strong>${escapeHtml(info.deadline)}</strong> を過ぎました。次のシフト（${escapeHtml(info.period)}）がまだ入っていません</div>`;
+}
+function rShNotice_(){
+  const el=document.getElementById('sh-notice');
+  if(!el)return;
+  // 管理者・マスター：締め切りのアラート／従業員（一般・リーダー）：告知の案内
+  el.innerHTML=isA?shiftDeadlineAlertHtml_():`<div class="al ai">${escapeHtml(SHIFT_NOTICE_TEXT_)}</div>`;
+}
+
 function visEmps(){
   let e=EMPLOYEES;
   if(curD!=='all')e=e.filter(x=>x.dept===curD);
@@ -1743,6 +1808,7 @@ function chM(dir){
 }
 
 function rSh(){
+  rShNotice_();
   document.getElementById('mlbl').textContent=shiftPeriodLabel();
   const days=shiftPeriod();
   const emps=visEmps();
@@ -3175,7 +3241,7 @@ function migrateCalKeys(calObj) {
 // 従業員データ・シフトデータ・カレンダー設定をlocalStorageに保存
 function persistData() {
   // Data already lives in memory; scheduleSave performs actual GAS persistence.
-  EMPLOYEES = EMPLOYEES.map(withoutEmployeePassword_);
+  EMPLOYEES = EMPLOYEES.map(withStringEmployeeId_);
 }
 function restoreData() {
   // Never restore a previous user's business data from browser storage.
@@ -3749,10 +3815,10 @@ async function loadFromSheet() {
     // ポータルから従業員データを受け取っていた場合はそちらを優先
     // シフトGASにemployeesが保存されていない場合のみ上書き
     if (emps && emps.length && EMPLOYEES.length === 0) {
-      EMPLOYEES.length=0; emps.forEach(e=>EMPLOYEES.push(withoutEmployeePassword_(e)));
+      EMPLOYEES.length=0; emps.forEach(e=>EMPLOYEES.push(withStringEmployeeId_(e)));
     } else if (emps && emps.length && !window._portalEmpsReceived) {
       // ポータルから受け取っていない場合はGASのデータを使用
-      EMPLOYEES.length=0; emps.forEach(e=>EMPLOYEES.push(withoutEmployeePassword_(e)));
+      EMPLOYEES.length=0; emps.forEach(e=>EMPLOYEES.push(withStringEmployeeId_(e)));
     }
     // 読み込んだ状態を保存の基準にする（未送信のID連携があれば基準にも同じ移し替えを当て直す）
     _base = snapshot_();
