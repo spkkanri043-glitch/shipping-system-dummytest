@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-Taz1dtpo3DWyvI1QfGUbyCmOZLxLKG9gk/p+BCgX7x4='; script-src-attr 'none'; style-src 'sha256-wE1UUOpRAxwqh9DjX2EeEF5/Hcy4XEcfY/qAkDkN39U='; style-src-attr 'none'; img-src blob:; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; worker-src 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<!-- 接続先の GAS（デプロイの URL）。ここだけ書き換える（下の script は変えない＝CSP のハッシュが変わらない） -->
+<meta name="uchiage-gas-url" content="https://script.google.com/macros/s/AKfycbz_MOgIQcpwJwzEb0CLT_sF2MdPpmHoCN6jYAJM8HO9MFAFx1ev7p9FesOchtjLGrdS6Q/exec">
+<title>打ち上げ</title>
+<style>
+:root{--navy:#1a3a5c;--ink:#1a2332;--sub:#5a6b80;--line:#d5dde8;--bg:#f4f6f9;--card:#fff;--ok:#1d7a46;--ng:#b3261e;--q:#8a5a00;--cond:#5b4bb7;--blue:#1655b0;--gray:#5f6b7a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;font-size:16px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:8px 14px;display:flex;align-items:center;gap:10px;height:60px}
+header h1{font-size:19px;margin:0;white-space:nowrap;flex:none}
+header .who{font-size:13px;opacity:.9;flex:1;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{flex:none}
+header button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:6px;padding:6px 10px;min-height:44px;cursor:pointer}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:60px;z-index:4}
+nav button{flex:1;min-height:48px;border:0;background:#fff;border-bottom:3px solid transparent;font-weight:700;color:var(--sub);cursor:pointer}
+nav button.on{color:var(--navy);border-bottom-color:var(--navy)}
+nav .badge{display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:11px;background:var(--ng);color:#fff;font-size:12px;line-height:22px}
+main{max-width:760px;margin:0 auto;padding:14px 14px 90px}
+h2{font-size:18px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.field{margin-bottom:16px}
+.field>label,.field>.lab{display:block;font-weight:700;margin-bottom:6px}
+.req{color:var(--ng);font-size:13px;margin-left:6px;font-weight:700}
+.opt{color:var(--sub);font-size:13px;margin-left:6px;font-weight:400}
+.hint{color:var(--sub);font-size:13px;margin-top:4px}
+select,input[type=text],input[type=date],textarea{width:100%;min-height:46px;border:1px solid #adbace;border-radius:7px;padding:8px 10px;background:#fff}
+textarea{min-height:72px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;min-width:44px;padding:0 14px;border-radius:7px;border:1px solid #adbace;background:#fff;cursor:pointer}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.judges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.judge{min-height:64px;border-radius:9px;border:2px solid #adbace;background:#fff;cursor:pointer;font-weight:700;padding:6px 4px;font-size:clamp(13px,3.8vw,16px);white-space:nowrap;box-shadow:0 4px 0 #c5cfdc;transition:transform .06s,box-shadow .06s,opacity .1s}
+.judge .vi{white-space:normal}
+@media (max-width:340px){.judge{white-space:normal}}
+.judge .mk{display:block;font-size:24px;line-height:1.1}
+/* 押す前: 枠と印に色（○緑・×赤・？灰・△紫）。押した後: その色で塗り、白い字で、少し沈む。ほかのボタンは薄くする（12/1 田中） */
+.judge.ok{border-color:var(--ok)}.judge.ok .mk{color:var(--ok)}
+.judge.ng{border-color:var(--ng)}.judge.ng .mk{color:var(--ng)}
+.judge.unsure{border-color:var(--gray)}.judge.unsure .mk{color:var(--gray)}
+.judge.cond{border-color:var(--cond)}.judge.cond .mk{color:var(--cond)}
+.judge.on{color:#fff;transform:translateY(4px);box-shadow:inset 0 3px 6px rgba(0,0,0,.35)}
+.judge.on .mk{color:#fff}
+.judge.ok.on{background:var(--ok)}
+.judge.ng.on{background:var(--ng)}
+.judge.unsure.on{background:var(--gray)}
+.judge.cond.on{background:var(--cond)}
+.judges.picked .judge:not(.on){opacity:.5;box-shadow:0 2px 0 #c5cfdc}
+.btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-height:48px;padding:4px 18px;line-height:1.25;border-radius:8px;border:1px solid var(--navy);background:#fff;color:var(--navy);font-weight:700;cursor:pointer}
+.btn.main{background:var(--navy);color:#fff;width:100%;font-size:18px;min-height:56px}
+.btn.danger{border-color:var(--ng);color:var(--ng)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.ph{position:relative;width:104px;height:104px;border-radius:8px;overflow:hidden;background:#dfe5ee;border:1px solid var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.ph button{position:absolute;right:4px;top:4px;min-height:30px;border-radius:15px;border:0;background:rgba(0,0,0,.6);color:#fff;padding:0 10px;cursor:pointer}
+.ph.add{display:flex;align-items:center;justify-content:center;flex-direction:column;cursor:pointer;color:var(--navy);font-weight:700;border:2px dashed #8ea0b8;background:#fff}
+.big .ph{width:calc(50% - 4px);height:auto;aspect-ratio:4/3;background:#1f2630}
+/* 見本帳・詳しい画面・確かめる画面の写真は切らずに全部見せる（縦の写真で不良の所が切れないように）。1枚なら幅いっぱい（12/1 田中） */
+.big .ph img{object-fit:contain}
+.big .ph:only-child{width:100%;max-width:720px}
+.item{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;cursor:pointer}
+.item .t{font-weight:700}
+.item .s{color:var(--sub);font-size:14px}
+.tag{display:inline-block;border-radius:5px;padding:1px 8px;font-size:13px;font-weight:700;margin-right:6px;border:1px solid currentColor}
+.tag.ok{color:var(--ok)}.tag.ng{color:var(--ng)}.tag.unsure{color:var(--gray)}.tag.asking{color:var(--q)}.tag.cond{color:var(--cond)}
+.tag.wait{color:#fff;background:var(--ng);border-color:var(--ng)}.tag.done{color:var(--sub)}.tag.void{color:var(--sub);text-decoration:line-through}
+.tag.right{color:var(--ok)}.tag.wrong{color:var(--ng)}
+dl.kv{display:grid;grid-template-columns:7.5em 1fr;gap:6px 10px;margin:0}
+dl.kv dt{color:var(--sub)}dl.kv dd{margin:0;white-space:pre-wrap;word-break:break-word}
+.mark{font-size:30px;font-weight:700;line-height:1}
+.mark.ok{color:var(--ok)}.mark.ng{color:var(--ng)}.mark.cond{color:var(--cond)}
+.counts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.empty{color:var(--sub);text-align:center;padding:30px 10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:92%;background:#222;color:#fff;padding:12px 16px;border-radius:9px;z-index:20;font-size:15px}
+.toast.err{background:var(--ng)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:30;display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+.overlay img{max-width:96vw;max-height:92vh}
+.stat{font-size:28px;font-weight:700}
+.stats{gap:28px}
+.sep{border:0;border-top:1px solid var(--line);margin:14px 0}
+.back{background:none;border:0;color:var(--blue);padding:6px 0;margin-bottom:6px;cursor:pointer;min-height:40px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}
+.check input{width:24px;height:24px}
+.sub{margin-top:12px}
+.counts .chip{min-height:40px}
+/* ベトナム語（2行目に小さく。ヒラギノに無い字があるので欧文の字体で描く） */
+.vi{display:block;font-family:Arial,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;font-size:12px;font-weight:400;line-height:1.3;opacity:.8}
+.vi.in,.tag .vi,.req .vi,.opt .vi{display:inline;margin-left:5px}
+.tag .vi,.req .vi,.opt .vi{font-size:11px}
+h2 .vi{font-size:13px;margin-top:2px}
+nav button .vi{font-size:11px}
+.ph.add.need{border-color:var(--ng);color:var(--ng);border-width:3px}
+.nophoto{border:2px solid var(--q);background:#fff8e6;border-radius:10px;padding:12px;margin:0 0 12px}
+@media (min-width:700px){.ph{width:120px;height:120px}}
+/* タブレットの横向き・パソコン: 中身を広げ、写真は3枚なら横に3つ・2枚なら2つ（12/1 田中「1やって」） */
+@media (min-width:1000px){
+  main{max-width:1100px}
+  .big .ph{width:calc((100% - 16px) / 3)}
+  .big .ph:first-child:nth-last-child(2),.big .ph:first-child:nth-last-child(2)~.ph{width:calc(50% - 4px)}
+  .big .ph:only-child{width:100%;max-width:720px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>打ち上げ</h1>
+  <span class="who" id="who"></span>
+  <button type="button" id="closeTab">タブを閉じる</button>
+</header>
+<nav id="nav" class="hidden"></nav>
+<main id="main"><div class="empty">読み込んでいます…</div></main>
+<input type="file" id="photoInput" accept="image/jpeg,image/png" capture="environment" class="hidden">
+<input type="file" id="attachInput" accept="application/pdf,image/jpeg,image/png" class="hidden">
+<script>
+'use strict';
+// ============================================================
+// 打ち上げ（2026-11-30 もぐプラス 案）
+// ポータルから #sso= の通行券を受け取り、自分の GAS にだけ送る。
+// 業務の中身は画面のメモリにだけ置く（ブラウザの保存には残さない）。通行券だけ sessionStorage。
+// 人が打った字は textContent でだけ出す（innerHTML に入れない）。
+// ============================================================
+
+const GAS_URL = (document.querySelector('meta[name="uchiage-gas-url"]') || {}).content || '';
+const TOKEN_KEY = 'kpk_uchiage_token';
+const JUDGE = { ok: '使ってよい', ng: '不良', unsure: '判断できない', cond: '条件つき' };
+const JUDGE_MARK = { ok: '○', ng: '×', unsure: '？', cond: '△' };
+const STATUS = { wait: '確認待ち', asking: '客先に確認中', done: '確認済み', void: '取り消し' };
+const CHECK = { right: 'リーダーの判断は正しい', wrong: 'リーダーの判断は違う', na: '' };
+const ROLE = { staff: 'メンバー', leader: 'リーダー', admin: '管理者', master: '管理者' };
+const OTHER = 'その他';   // 気になった所・したことで「その他」を選んだら、中身を書くのが必ず（12/1 田中）
+// ベトナム語（仮の訳。ベトナム人のリーダーに確かめて直す）。気になった所・したことの訳は設定のシート（日本語|ベトナム語）から来る
+// 安田さんだけが使う欄（確かめる・CSV）には並べない
+const VI = {
+  '入れる': 'Nhập', '入れた物': 'Đã nhập', '過去の打ち上げ': 'Báo cáo trước đây', '自分の打ち上げ': 'Báo cáo của tôi',
+  '打ち上げを入れる': 'Nhập báo cáo hàng nghi lỗi', '打ち上げを直す': 'Sửa báo cáo',
+  '打ち上げた人': 'Người báo', '成形機': 'Máy ép', '品番': 'Mã sản phẩm', '写真': 'Ảnh', '写真を撮る': 'Chụp ảnh',
+  '撮ってください': 'Hãy chụp ảnh', '気になった所': 'Điểm nghi lỗi', '一言': 'Ghi chú', 'したこと': 'Đã xử lý',
+  'したことの中身': 'Nội dung đã xử lý', '一言（その他の中身）': 'Ghi chú (nội dung "Khác")',
+  '「その他」の時は、不良の中身を書いてください': 'Khi chọn "Khác", hãy ghi nội dung lỗi',
+  '「その他」の時は、したことを書いてください': 'Khi chọn "Khác", hãy ghi việc đã làm',
+  '成形機で絞る': 'Lọc theo máy ép', '全部': 'Tất cả', '全部の号機を見る': 'Xem tất cả các máy',
+  'この号機は、まだ載っている物がありません': 'Máy này chưa có mục nào',
+  'この号機は、まだありません': 'Máy này chưa có mục nào',
+  '多いので、新しい 300 件だけ出しています': 'Nhiều quá nên chỉ hiện 300 mục mới nhất',
+  '写真を準備しています…': 'Đang chuẩn bị ảnh…',
+  '最終の判断を確かめてください': 'Hãy kiểm tra đánh giá cuối cùng',
+  '送っています。終わるまで写真は変えられません': 'Đang gửi. Không đổi ảnh được cho đến khi xong',
+  '写真を準備しています。少し待ってから押してください': 'Đang chuẩn bị ảnh. Hãy đợi một chút rồi bấm lại',
+  'リーダーの判断': 'Đánh giá của trưởng nhóm', '判断の理由': 'Lý do đánh giá', '必ず': 'Bắt buộc',
+  '書かなくてよい': 'Không bắt buộc', 'あれば': 'Nếu có',
+  '使ってよい': 'Dùng được', '不良': 'Hàng lỗi', '判断できない': 'Không đánh giá được', '条件つき': 'Có điều kiện',
+  '確認待ち': 'Chờ xác nhận', '客先に確認中': 'Đang xác nhận với khách hàng', '確認済み': 'Đã xác nhận', '取り消し': 'Đã hủy',
+  'リーダーの判断は正しい': 'Trưởng nhóm đánh giá đúng', 'リーダーの判断は違う': 'Trưởng nhóm đánh giá sai',
+  '入れました': 'Đã nhập xong', '直しました': 'Đã sửa xong', '続けて入れる': 'Nhập tiếp', 'いま入れた物を見る': 'Xem mục vừa nhập',
+  '直したものを送る': 'Gửi bản đã sửa', '今月の打ち上げ': 'Tháng này', '全ての打ち上げ': 'Tất cả', 'まだありません': 'Chưa có',
+  '最後に足した日': 'Ngày thêm gần nhất', '客先の答え': 'Trả lời của khách hàng', '日時': 'Ngày giờ', '入れた人': 'Người nhập',
+  '管理者の確かめ': 'Kết quả xác nhận', '過去の打ち上げに載っている': 'Có trong báo cáo trước đây', '理由・コメント': 'Lý do / Nhận xét',
+  '取り消しの理由': 'Lý do hủy', '確かめた人': 'Người xác nhận', '直す': 'Sửa', '取り消す…': 'Hủy…', '取り消す': 'Hủy',
+  '‹ 一覧へ': 'Danh sách', '‹ 過去の打ち上げへ': 'Báo cáo trước đây', '‹ 入れる画面へ': 'Màn hình nhập',
+  'この品番の過去の打ち上げを見る ›': 'Xem báo cáo trước đây của mã này', '写真なしで入れる': 'Nhập không có ảnh', '写真がありません': 'Chưa có ảnh',
+  '写真なし': 'Không có ảnh', '選んでください': 'Hãy chọn', '読み込んでいます…': 'Đang tải…', '送っています…': 'Đang gửi…',
+  '業務管理ポータルから開いてください': 'Hãy mở từ cổng quản lý nghiệp vụ',
+  '新しいタブで開いてください': 'Hãy mở trong thẻ mới', '新しいタブで開く': 'Mở trong thẻ mới',
+  'この画面は、ほかのページの中では開けません。ボタンで新しいタブに開くか、ポータルの「打ち上げ」から開き直してください': 'Không mở được màn hình này bên trong trang khác. Hãy bấm nút để mở trong thẻ mới, hoặc mở lại từ cổng quản lý',
+  '時間が過ぎたか、ログアウトしたため、続けられません。ポータルの「打ち上げ」から開き直してください': 'Đã hết thời gian hoặc đã đăng xuất. Hãy mở lại từ cổng quản lý',
+  '「これは不良品？」と思ったら、リーダーに上げてください': 'Nếu nghĩ "đây là hàng lỗi?", hãy báo cho trưởng nhóm',
+  '「これは不良品？」と上げてきた人を選ぶ（評価に使うので必ず）': 'Chọn người đã báo (bắt buộc, dùng để đánh giá)',
+  'できるだけ撮ってください。過去の打ち上げで見比べるのに使います': 'Hãy chụp ảnh nếu có thể. Ảnh dùng để so sánh trong báo cáo trước đây',
+  '写真が無いと、過去の打ち上げで見比べられません。撮れる時は撮ってください': 'Không có ảnh thì không so sánh được trong báo cáo trước đây. Hãy chụp nếu có thể',
+  '管理者が全件を見て、判断が正しかったかを確かめます': 'Quản lý sẽ kiểm tra tất cả xem đánh giá có đúng không',
+  '管理者が確かめる前だけ、直す・取り消すができます': 'Chỉ sửa / hủy được trước khi quản lý xác nhận',
+  '○＝使ってよい（客先 OK など）　△＝条件つき　×＝不良と決まった物。数字は件数。管理者が確かめた物だけが載ります': '○ Dùng được (khách hàng OK…)　△ Có điều kiện　× Hàng lỗi. Con số là số mục. Chỉ có các mục quản lý đã xác nhận',
+  'この品番は、まだ過去の打ち上げにありません': 'Mã này chưa có trong báo cáo trước đây', 'まだ載っている物がありません': 'Chưa có mục nào',
+  '見つかりません': 'Không tìm thấy', 'まだ入っていません': 'Còn thiếu'
+};
+function vi(ja) { return VI[ja] || (S.cfg && S.cfg.vi && S.cfg.vi[ja]) || ''; }
+function viSpan(ja, cls) { const v = vi(ja); return v ? el('span', { class: 'vi' + (cls ? ' ' + cls : ''), lang: 'vi', text: v }) : null; }
+function bi(ja) { return [ja, viSpan(ja)]; }                       // 日本語＋その下にベトナム語
+function h2(ja) { return el('h2', {}, [ja, viSpan(ja)]); }
+function hint(ja) { return el('div', { class: 'hint' }, bi(ja)); }
+function mark(cls, ja) { return el('span', { class: cls }, [ja, viSpan(ja)]); }   // 「必ず」などの小さな札
+function loading() { return el('div', { class: 'empty' }, bi('読み込んでいます…')); }
+const REASON_HINT = {
+  ok: 'なぜ使ってよいと判断したか（例: 限度見本の範囲・客先 OK の過去の打ち上げと同じ）',
+  ng: 'なぜ不良と判断したか',
+  unsure: 'なぜ自分で判断できなかったか（例: 限度見本が無い・初めての症状）'
+};
+
+// ほかの所（違う origin）のページの枠（iframe）の中で開かれたか（12/5 外の点検）。GitHub Pages では枠を断るヘッダーを
+// 付けられないので、画面の側で止める。枠の中では通行券を読まず、中身も出さない（boot で「新しいタブで開く」だけ）。
+// 同じ所の枠は通す（手元の見本 /review は同じ 127.0.0.1 の枠で画面を出す。同じ所のページは、もともとタブの通行券を読める）
+const FRAMED = (function () {
+  try { if (window.top === window.self) return false; } catch (e) { return true; }
+  try { return window.top.location.origin !== location.origin; } catch (e) { return true; }
+})();
+
+let TOKEN = (function () {
+  // 枠の中では #sso= も触らない（新しいタブで開き直す時にそのまま使う）・このタブの通行券も使わない
+  if (FRAMED) return '';
+  const m = (location.hash || '').match(/[#&]sso=([^&]*)/);
+  if (m) {
+    // 通行券を URL から先に消す（このあと何が失敗しても URL に残さない）
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    let t = '';
+    try { t = decodeURIComponent(m[1]); } catch (e) { t = ''; }
+    // 新しい通行券が来た時は、前の人の通行券を必ず捨てる（空や読めない物なら、何も持たない）
+    try { sessionStorage.removeItem(TOKEN_KEY); if (t) sessionStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+    return t;
+  }
+  try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+})();
+
+const S = {
+  me: null, cfg: null, roster: null, tab: '', blobUrls: [],
+  form: null,            // 入れる画面の中身（送るまでメモリだけ）
+  bookMachine: '',       // 過去の打ち上げを号機で絞っている時の号機
+  mineMachine: '',       // 入れた物（リーダー）・自分の打ち上げ（メンバー）を号機で絞っている時の号機（12/5）
+  checkMachine: '',      // 確かめる（管理者）を号機で絞っている時の号機（12/5）
+  listSeq: 0,            // 一覧の読み込みの番号。ボタンを続けて押した時、遅れて届いた前の返事で描かない
+  counts: null
+};
+
+// ---------------- 小さな道具 ----------------
+function el(tag, attrs, kids) {
+  const n = document.createElement(tag);
+  if (attrs) for (const k of Object.keys(attrs)) {
+    const v = attrs[k];
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'text') n.textContent = String(v);
+    else if (k === 'class') n.className = v;
+    else if (k === 'on') { for (const ev of Object.keys(v)) n.addEventListener(ev, v[ev]); }
+    else if (k === 'value') n.value = v;
+    else if (k === 'checked' || k === 'disabled' || k === 'selected') n[k] = !!v;
+    else n.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of [].concat(kids || [])) {
+    if (c === null || c === undefined || c === false) continue;
+    n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return n;
+}
+const $ = (id) => document.getElementById(id);
+function main() { return $('main'); }
+function setMain(...kids) {
+  // 同じ画面の描き直し（チップを押した時など）は、見ていた位置のままにする
+  const y = window.scrollY;
+  releaseBlobs();
+  main().replaceChildren(...kids.filter(Boolean));
+  window.scrollTo(0, S.keepScroll ? y : 0);
+  S.keepScroll = false;
+}
+function releaseBlobs() { for (const u of S.blobUrls) URL.revokeObjectURL(u); S.blobUrls = []; }
+function keepBlob(u) { S.blobUrls.push(u); return u; }
+let toastTimer = null;
+function toast(msg, isErr) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = el('div', { class: 'toast', role: 'status' }); document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.toggle('err', !!isErr);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), isErr ? 6000 : 3000);
+}
+function newRequestId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+function tag(cls, text, ja) { return el('span', { class: 'tag ' + cls }, [text, ja ? viSpan(ja) : null]); }
+function judgeTag(j) { return j ? tag(j, (JUDGE_MARK[j] || '') + ' ' + (JUDGE[j] || ''), JUDGE[j]) : null; }
+// まだ確かめられていない物は「リーダー ○ 使ってよい」と出す（最終の判断と取り違えないように）。ベトナム語も「だれの・どの判断」を並べる
+function leaderTag(j) { return j ? el('span', { class: 'tag ' + j }, ['リーダー ' + (JUDGE_MARK[j] || '') + ' ' + (JUDGE[j] || ''), viSpan('リーダーの判断', 'in'), viSpan(JUDGE[j], 'in')]) : null; }
+// 一覧・入れた後の画面で出す判断: 確認済みなら最終の判断、それ以外はリーダーの判断（と分かる形）
+function shownJudge(x) {
+  if (x.status === 'void') return null;                                   // 取り消し: 「取り消し」の札だけ
+  if (x.status === 'done') return x.finalJudge ? judgeTag(x.finalJudge) : tag('asking', '最終の判断を確かめてください', '最終の判断を確かめてください');
+  return leaderTag(x.leaderJudge);                                        // 確かめる前: リーダーの判断と分かる形
+}
+function statusTag(s) { return s ? tag(s === 'wait' ? 'wait' : s, STATUS[s] || s, STATUS[s]) : null; }
+function checkTag(c) { return c && c !== 'na' ? tag(c, CHECK[c], CHECK[c]) : null; }
+function fmtTime(s) { return s ? s.slice(5, 16).replace('-', '/') : ''; }
+// 画面に見える字が1つでもあるか（GAS の visible_ と同じ）
+function seenText(s) {
+  return String(s || '').replace(/[\s\u00a0\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]|[\u{e0000}-\u{e007f}]|[\u{e0100}-\u{e01ef}]/gu, '');
+}
+function visibleText(s) { return seenText(s) !== ''; }
+function isAdmin() { return S.me && (S.me.role === 'admin' || S.me.role === 'master'); }
+
+// ---------------- 通信 ----------------
+class ApiError extends Error { constructor(code, message) { super(code); this.code = code; this.userMessage = message || ''; } }
+const ERR_TEXT = {
+  busy: '混んでいます。少し待ってから、もう一度押してください',
+  unavailable: 'いま確かめられません。少し待ってから開き直してください',
+  conflict: 'ほかの人が先に直しました。開き直してから、もう一度してください',
+  not_found: '見つかりません（取り消されたか、見られない物です）',
+  bad_state: 'この状態では、できません',
+  server_error: 'うまくいきませんでした。もう一度押しても直らなければ、管理者に知らせてください',
+  network: 'つながりませんでした。電波を確かめて、もう一度押してください'
+};
+function errText(e) {
+  if (e instanceof ApiError) return e.userMessage || ERR_TEXT[e.code] || ERR_TEXT.server_error;
+  return ERR_TEXT.network;
+}
+async function api(action, payload) {
+  if (!TOKEN) { endSession(); throw new ApiError('unauthorized'); }
+  const token = TOKEN;
+  let res;
+  try {
+    res = await fetch(GAS_URL, {
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({}, payload || {}, { action, token }))
+    });
+  } catch (e) { throw new ApiError('network'); }
+  if (!res.ok) throw new ApiError('network');
+  let json;
+  try { json = await res.json(); } catch (e) { throw new ApiError('server_error'); }
+  if (token !== TOKEN) throw new ApiError('unauthorized');
+  if (!json || typeof json !== 'object') throw new ApiError('server_error');
+  if (json.error === 'unauthorized') { endSession(); throw new ApiError('unauthorized'); }
+  if (json.ok !== true) throw new ApiError(String(json.error || 'server_error'), typeof json.message === 'string' ? json.message : '');
+  return json;
+}
+function endSession() {
+  TOKEN = '';
+  try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  document.querySelectorAll('.overlay').forEach((o) => o.remove());
+  if (pickPending) pickPending();
+  ['photoInput', 'attachInput'].forEach((k) => { try { $(k).value = ''; } catch (e) {} });
+  if (S.form && S.form.photos) S.form.photos.forEach((ph) => URL.revokeObjectURL(ph.url));
+  S.me = null; S.cfg = null; S.roster = null; S.form = null; S.mineMachine = ''; S.checkMachine = ''; S.listSeq++;
+  $('nav').classList.add('hidden');
+  $('who').textContent = '';
+  setMain(el('div', { class: 'card' }, [
+    h2('業務管理ポータルから開いてください'),
+    el('p', {}, bi('時間が過ぎたか、ログアウトしたため、続けられません。ポータルの「打ち上げ」から開き直してください'))
+  ]));
+}
+function showError(e) { if (!(e instanceof ApiError && e.code === 'unauthorized')) toast(errText(e), true); }
+
+// ---------------- 写真 ----------------
+const photoQueue = { running: 0, waiting: [] };
+// 読み始めは次の番にする（箱が画面に付く前に読むと isConnected が偽で、写真が出ないまま灰色になる・12/1 に見つけた）
+function queuePhoto(task) { photoQueue.waiting.push(task); setTimeout(pumpPhotos, 0); }
+function pumpPhotos() {
+  while (photoQueue.running < 3 && photoQueue.waiting.length) {
+    const task = photoQueue.waiting.shift();
+    photoQueue.running++;
+    task().finally(() => { photoQueue.running--; pumpPhotos(); });
+  }
+}
+async function loadPhotoInto(box, id, index) {
+  if (!box.isConnected) return;
+  try {
+    const r = await api('getPhoto', { id, index });
+    if (!box.isConnected) return;   // 読んでいる間に画面を移った（URL を作ると次の画面まで残る）
+    const bin = atob(r.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = keepBlob(URL.createObjectURL(new Blob([bytes], { type: r.type === 'image/png' ? 'image/png' : 'image/jpeg' })));
+    const img = el('img', { src: url, alt: '写真' + (index + 1) });
+    img.addEventListener('click', () => zoom(url));
+    box.replaceChildren(img);
+  } catch (e) {
+    box.replaceChildren(el('div', { class: 'hint', text: '写真を出せません' }));
+  }
+}
+function photoBoxes(entry, big) {
+  if (!entry.photoCount) return hint('写真なし');
+  const wrap = el('div', { class: 'photos' + (big ? ' big' : '') });
+  for (let i = 0; i < (entry.photoCount || 0); i++) {
+    const box = el('div', { class: 'ph' });
+    wrap.appendChild(box);
+    queuePhoto(() => loadPhotoInto(box, entry.id, i));
+  }
+  return wrap;
+}
+function zoom(url) {
+  const o = el('div', { class: 'overlay', role: 'dialog', 'aria-label': '写真を大きく' }, [el('img', { src: url, alt: '写真' })]);
+  o.addEventListener('click', () => o.remove());
+  document.body.appendChild(o);
+}
+async function shrinkImage(file) {
+  const limit = (S.cfg && S.cfg.limits && S.cfg.limits.photoBytes) || 1500 * 1024;
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { bmp = await createImageBitmap(file); }
+  for (const [max, q] of [[1600, 0.82], [1280, 0.7], [1024, 0.6]]) {
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q));
+    if (blob && blob.size <= limit) return blob;
+  }
+  throw new Error('too_big');
+}
+function blobToBase64(blob) {
+  return new Promise((ok, ng) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => ng(new Error('read'));
+    r.readAsDataURL(blob);
+  });
+}
+let pickPending = null;   // 前の「選ぶ」の待ち（cancel が来ないブラウザでは残るので、次に選ぶ前に片づける）
+function pickFile(inputId) {
+  if (pickPending) pickPending();
+  return new Promise((ok) => {
+    const inp = $(inputId);
+    inp.value = '';
+    const done = (file) => {
+      inp.removeEventListener('change', h); inp.removeEventListener('cancel', c);
+      if (pickPending === stop) pickPending = null;
+      ok(file);
+    };
+    const h = () => done(inp.files && inp.files[0] ? inp.files[0] : null);
+    const c = () => done(null);
+    const stop = () => done(null);
+    pickPending = stop;
+    inp.addEventListener('change', h);
+    inp.addEventListener('cancel', c);
+    inp.click();
+  });
+}
+function download(name, type, data) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+function b64ToBlob(b64, type) {
+  const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+// ---------------- 入口 ----------------
+const TABS = {
+  staff: [['mine', '自分の打ち上げ'], ['book', '過去の打ち上げ']],
+  leader: [['enter', '入れる'], ['mine', '入れた物'], ['book', '過去の打ち上げ']],
+  admin: [['check', '確かめる'], ['enter', '入れる'], ['book', '過去の打ち上げ']]
+};
+function tabsFor(role) { return TABS[role === 'master' ? 'admin' : role] || TABS.staff; }
+function renderNav() {
+  const nav = $('nav');
+  nav.replaceChildren(...tabsFor(S.me.role).map(([k, label]) => {
+    const b = el('button', { type: 'button', class: S.tab === k ? 'on' : '', on: { click: () => go(k) } }, bi(label));
+    if (k === 'check' && S.counts && S.counts.wait > 0) b.appendChild(el('span', { class: 'badge', text: String(S.counts.wait) }));
+    return b;
+  }));
+  nav.classList.remove('hidden');
+}
+function go(tab) {
+  const tabs = tabsFor(S.me.role).map((t) => t[0]);
+  if (tabs.indexOf(tab) < 0) tab = tabs[0];
+  S.tab = tab;
+  renderNav();
+  ({ enter: viewEnter, mine: viewMine, book: viewBook, check: viewCheck })[tab]();
+}
+
+window.addEventListener('hashchange', () => {
+  if (!/[#&]sso=/.test(location.hash)) return;
+  // 前の人の画面・拡大した写真を先に消す（読み直すまでの間も見せない）
+  document.querySelectorAll('.overlay').forEach((o) => o.remove());
+  $('nav').classList.add('hidden');
+  $('who').textContent = '';
+  main().replaceChildren(el('div', { class: 'empty', text: '読み込んでいます…' }));
+  location.reload();
+});
+// 通行券の期限（中に書いてある exp）が来たら、次に押す前でも画面を消す（開いたまま置いた時・スリープから戻った時）
+function tokenExp(t) {
+  try {
+    const b = t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const p = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+    return Number.isSafeInteger(p.exp) ? p.exp : 0;
+  } catch (e) { return 0; }
+}
+function checkExpiry() { if (TOKEN) { const exp = tokenExp(TOKEN); if (exp && Date.now() >= exp) endSession(); } }
+setInterval(checkExpiry, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkExpiry(); });
+async function boot() {
+  $('closeTab').addEventListener('click', () => { endSession(); window.close(); toast('このタブは手で閉じてください'); });
+  if (FRAMED) {
+    // ほかのページの枠の中: 何も送らず、新しいタブで開き直すボタンだけ（#sso= はこの URL に残してあるので、そのまま渡る）
+    setMain(el('div', { class: 'card' }, [h2('新しいタブで開いてください'),
+      el('p', {}, bi('この画面は、ほかのページの中では開けません。ボタンで新しいタブに開くか、ポータルの「打ち上げ」から開き直してください')),
+      el('button', { type: 'button', class: 'btn main', on: { click: () => { window.open(location.href, '_blank', 'noopener'); } } }, bi('新しいタブで開く'))]));
+    return;
+  }
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(GAS_URL) && !/^http:\/\/127\.0\.0\.1:\d+\/exec$/.test(GAS_URL)) {
+    // 本番は Google のデプロイの URL だけ（127.0.0.1 は手元の見本。どちらも CSP の connect-src でも絞っている）
+    TOKEN = '';
+    try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    setMain(el('div', { class: 'card' }, [el('h2', { text: '接続先がまだ入っていません' }),
+      el('p', { text: 'デプロイした GAS の URL を gas_url.txt に入れて python3 build.py で作り直してください（安田さんへ）' })]));
+    return;
+  }
+  if (!TOKEN) { endSession(); return; }
+  try {
+    S.cfg = await api('getConfig');
+    S.me = S.cfg.me;
+    $('who').textContent = S.me.name + '（' + (ROLE[S.me.role] || '') + '）';
+    go(tabsFor(S.me.role)[0][0]);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.code === 'unauthorized')) {
+      setMain(el('div', { class: 'card' }, [el('h2', { text: '開けませんでした' }), el('p', { text: errText(e) })]));
+    }
+  }
+}
+
+// ---------------- 入れる（リーダー・管理者） ----------------
+function emptyForm() {
+  return { requestId: newRequestId(), raiserId: '', machine: '', hinban: '', symptom: '', note: '', doneAction: '', doneNote: '',
+           leaderJudge: '', leaderReason: '', photos: [], editId: '', baseRev: 0 };
+}
+async function ensureRoster() {
+  if (!S.roster) S.roster = (await api('listRoster')).data;
+  return S.roster;
+}
+function chips(list, current, onPick, labelOf) {
+  return el('div', { class: 'chips' }, list.map((v) => el('button', {
+    type: 'button', class: 'chip' + (current === v ? ' on' : ''), 'aria-pressed': current === v ? 'true' : 'false',
+    on: { click: () => onPick(current === v ? '' : v) }
+  }, [labelOf ? labelOf(v) : v, viSpan(v)])));
+}
+async function viewEnter(editEntry) {
+  if (editEntry) {
+    S.form = Object.assign(emptyForm(), {
+      editId: editEntry.id, baseRev: editEntry.rev, raiserId: editEntry.raiserId, machine: editEntry.machine,
+      hinban: editEntry.hinban, symptom: editEntry.symptom, note: editEntry.note, doneAction: editEntry.doneAction, doneNote: editEntry.doneNote || '',
+      leaderJudge: editEntry.leaderJudge, leaderReason: editEntry.leaderReason
+    });
+  } else if (!S.form || S.form.editId) {
+    S.form = emptyForm();
+  }
+  setMain(loading());
+  let roster;
+  try { roster = await ensureRoster(); } catch (e) { showError(e); return; }
+  renderEnter(roster);
+}
+function renderEnter(roster) {
+  const f = S.form;
+  const cfg = S.cfg;
+  const editing = !!f.editId;
+  const rerender = () => { S.keepScroll = true; renderEnter(roster); };
+
+  // 打ち上げた人（必ず）
+  const sel = el('select', { id: 'raiser', 'aria-required': 'true' }, [el('option', { value: '', text: '選んでください / ' + vi('選んでください') })]);
+  const depts = {};
+  roster.forEach((p) => { (depts[p.dept || 'そのほか'] = depts[p.dept || 'そのほか'] || []).push(p); });
+  Object.keys(depts).forEach((d) => {
+    const g = el('optgroup', { label: d });
+    depts[d].forEach((p) => g.appendChild(el('option', { value: p.id, text: p.name, selected: f.raiserId === p.id })));
+    sel.appendChild(g);
+  });
+  sel.addEventListener('change', () => { f.raiserId = sel.value; });
+
+  // 品番
+  const dl = el('datalist', { id: 'hinbanList' }, (cfg.hinbans || []).map((h) => el('option', { value: h })));
+  const hin = el('input', { type: 'text', id: 'hinban', list: 'hinbanList', maxlength: '40', autocomplete: 'off', value: f.hinban, placeholder: '例 KK-014' });
+  hin.addEventListener('input', () => { f.hinban = hin.value; });
+  const bookLink = el('button', { type: 'button', class: 'back', on: { click: () => { if (f.hinban.trim()) viewBookItem(f.hinban.trim(), 'enter'); } } }, ['この品番の過去の打ち上げを見る ›', viSpan('この品番の過去の打ち上げを見る ›', 'in')]);
+
+  // 写真
+  const photos = el('div', { class: 'photos' });
+  f.photos.forEach((p, i) => {
+    const img = el('img', { src: p.url, alt: '写真' + (i + 1) });
+    img.addEventListener('click', () => zoom(p.url));
+    photos.appendChild(el('div', { class: 'ph' }, [img, f.sending ? null : el('button', { type: 'button', on: { click: () => { if (f.sending) return; URL.revokeObjectURL(p.url); f.photos.splice(i, 1); rerender(); } } }, ['外す'])]));
+  });
+  const addPhoto = async () => {
+    if (f.sending) { toast('送っています。終わるまで写真は変えられません / ' + vi('送っています。終わるまで写真は変えられません'), true); return; }
+    const file = await pickFile('photoInput');
+    if (!file || f.sending) return;
+    f.pendingPhotos = (f.pendingPhotos || 0) + 1;   // 縮めている間は「入れる」を待たせる
+    rerender();                                      // すぐに「写真を準備しています…」を出す（同じ時に何枚も選ばせない）
+    try {
+      const blob = await shrinkImage(file);
+      if (S.form !== f) return;   // 縮めている間に画面を移った・終わった
+      f.photos.push({ blob, url: URL.createObjectURL(blob) });
+      f.askNoPhoto = false;
+    } catch (e) { toast('写真を読めませんでした。撮り直してください', true); }
+    finally { f.pendingPhotos--; if (S.form === f) rerender(); }
+  };
+  if (f.pendingPhotos > 0) photos.appendChild(el('div', { class: 'ph add' }, bi('写真を準備しています…')));
+  if (!editing && !f.sending && f.photos.length + (f.pendingPhotos || 0) < ((cfg.limits && cfg.limits.photos) || 3)) {
+    photos.appendChild(el('button', { type: 'button', class: 'ph add' + (f.photos.length ? '' : ' need'), on: { click: addPhoto } },
+      [el('span', { class: 'mark', text: '+' }), '写真を撮る', viSpan('写真を撮る')]));
+  }
+
+  const noteNeed = f.symptom === OTHER;   // 気になった所が「その他」なら、一言に不良の中身を必ず書く
+  const note = el('input', { type: 'text', id: 'note', maxlength: '200', value: f.note,
+    placeholder: noteNeed ? '例 白い筋が出ている（不良の中身）' : '例 ゲートの反対側に少し出ている', 'aria-required': noteNeed ? 'true' : null });
+  note.addEventListener('input', () => { f.note = note.value; });
+  const doneNeed = f.doneAction === OTHER;   // したことが「その他」なら、中身を書く欄を出す
+  const doneNote = doneNeed ? el('input', { type: 'text', id: 'doneNote', maxlength: '200', value: f.doneNote,
+    placeholder: '例 検査の人に知らせた', 'aria-required': 'true' }) : null;
+  if (doneNote) doneNote.addEventListener('input', () => { f.doneNote = doneNote.value; });
+  const reason = el('textarea', { id: 'reason', maxlength: '200', placeholder: REASON_HINT[f.leaderJudge] || '先に判断を選んでください' }, []);
+  reason.value = f.leaderReason;
+  reason.addEventListener('input', () => { f.leaderReason = reason.value; });
+
+  const judges = el('div', { class: 'judges' + (f.leaderJudge ? ' picked' : '') }, ['ok', 'ng', 'unsure'].map((j) => el('button', {
+    type: 'button', class: 'judge ' + j + (f.leaderJudge === j ? ' on' : ''), 'aria-pressed': f.leaderJudge === j ? 'true' : 'false',
+    on: { click: () => { f.leaderJudge = j; rerender(); } }
+  }, [el('span', { class: 'mk', text: JUDGE_MARK[j] }), JUDGE[j], viSpan(JUDGE[j])])));
+
+  const submit = el('button', { type: 'button', class: 'btn main', on: { click: () => submitEntry(submit) } }, bi(editing ? '直したものを送る' : '入れる'));
+  // 写真は必須にしない（11/30 オーナー）。無いまま「入れる」を押すと、一度止めて撮るよう勧める
+  const noPhotoBox = (!editing && f.askNoPhoto && !f.photos.length) ? el('div', { class: 'nophoto', role: 'alert' }, [
+    el('div', { class: 't' }, bi('写真がありません')),
+    el('p', {}, bi('写真が無いと、過去の打ち上げで見比べられません。撮れる時は撮ってください')),
+    el('div', { class: 'row' }, [
+      el('button', { type: 'button', class: 'btn', on: { click: addPhoto } }, bi('写真を撮る')),
+      el('button', { type: 'button', class: 'btn', on: { click: () => { f.noPhotoOk = true; f.askNoPhoto = false; submitEntry(submit); } } }, bi('写真なしで入れる'))
+    ])
+  ]) : null;
+
+  // 欄の名前: 日本語・札（必ず など）・その下にベトナム語
+  const lab = (tagName, attrs, ja, markJa, markCls) => el(tagName, Object.assign({ class: 'lab' }, attrs || {}),
+    [ja, markJa ? mark(markCls || 'req', markJa) : null, viSpan(ja)]);
+  setMain(
+    h2(editing ? '打ち上げを直す' : '打ち上げを入れる'),
+    el('div', { class: 'card' }, [
+      el('div', { class: 'field' }, [lab('label', { for: 'raiser' }, '打ち上げた人', '必ず'), sel,
+        hint('「これは不良品？」と上げてきた人を選ぶ（評価に使うので必ず）')]),
+      el('div', { class: 'field' }, [lab('div', null, '成形機', '必ず'),
+        chips(cfg.machines, f.machine, (v) => { f.machine = v; rerender(); }, (v) => v + '号機')]),
+      el('div', { class: 'field' }, [lab('label', { for: 'hinban' }, '品番', '必ず'), hin, dl, bookLink]),
+      editing ? el('div', { class: 'field' }, [lab('div', null, '写真'), el('div', { class: 'hint', text: '写真は直せません。撮り直す時は、取り消してから入れ直してください' })])
+        : el('div', { class: 'field' }, [lab('div', null, '写真', '撮ってください'), photos, hint('できるだけ撮ってください。過去の打ち上げで見比べるのに使います')]),
+      el('div', { class: 'field' }, [lab('div', null, '気になった所', '必ず'),
+        chips(cfg.symptoms, f.symptom, (v) => { f.symptom = v; rerender(); })]),
+      el('div', { class: 'field' }, [noteNeed ? lab('label', { for: 'note' }, '一言', '必ず') : lab('label', { for: 'note' }, '一言', '書かなくてよい', 'opt'), note,
+        noteNeed ? hint('「その他」の時は、不良の中身を書いてください') : null]),
+      el('div', { class: 'field' }, [lab('div', null, 'したこと', 'あれば', 'opt'),
+        chips(cfg.actions, f.doneAction, (v) => { f.doneAction = v; rerender(); }),
+        doneNeed ? el('div', { class: 'sub' }, [lab('label', { for: 'doneNote' }, 'したことの中身', '必ず'), doneNote,
+          hint('「その他」の時は、したことを書いてください')]) : null])
+    ]),
+    el('div', { class: 'card' }, [
+      el('div', { class: 'field' }, [lab('div', null, 'リーダーの判断', '必ず'), judges]),
+      el('div', { class: 'field' }, [lab('label', { for: 'reason' }, '判断の理由', '必ず'), reason,
+        hint('管理者が全件を見て、判断が正しかったかを確かめます')]),
+      noPhotoBox,
+      submit,
+      editing ? el('button', { type: 'button', class: 'back', on: { click: () => { S.form = null; viewDetail(f.editId, isAdmin() ? 'check' : 'mine'); } } }, ['‹ 直さずに戻る']) : null
+    ])
+  );
+  if (noPhotoBox) noPhotoBox.scrollIntoView({ block: 'center' });
+}
+function missingFields(f, editing) {
+  const miss = [];
+  if (!f.raiserId) miss.push('打ち上げた人');
+  if (!f.machine) miss.push('成形機');
+  if (!f.hinban.trim()) miss.push('品番');
+  if (!f.symptom) miss.push('気になった所');
+  if (f.symptom === OTHER && !f.note.trim()) miss.push('一言（その他の中身）');
+  if (f.doneAction === OTHER && !f.doneNote.trim()) miss.push('したことの中身');
+  if (!f.leaderJudge) miss.push('リーダーの判断');
+  if (!f.leaderReason.trim()) miss.push('判断の理由');
+  return miss;
+}
+async function submitEntry(btn) {
+  const f = S.form;
+  const editing = !!f.editId;
+  if (f.pendingPhotos > 0) { toast('写真を準備しています。少し待ってから押してください / ' + vi('写真を準備しています。少し待ってから押してください'), true); return; }
+  const miss = missingFields(f, editing);
+  if (miss.length) {
+    toast('まだ入っていません: ' + miss.join('・') + ' / ' + vi('まだ入っていません') + ': ' + miss.map((m) => vi(m) || m).join(', '), true);
+    return;
+  }
+  if (!editing && !f.photos.length && !f.noPhotoOk) { f.askNoPhoto = true; S.keepScroll = true; renderEnter(S.roster); return; }
+  if (f.sending) return;
+  f.sending = true;   // 送り終わるまで、写真を足す・外す・もう一度押すをさせない（送る写真を、押した時の物に決める）
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = '送っています… ' + vi('送っています…');
+  try {
+    const common = { raiserId: f.raiserId, machine: f.machine, hinban: f.hinban.trim(), symptom: f.symptom, note: f.note.trim(),
+                     doneAction: f.doneAction, doneNote: f.doneAction === OTHER ? f.doneNote.trim() : '',
+                     leaderJudge: f.leaderJudge, leaderReason: f.leaderReason.trim() };
+    let r;
+    if (editing) {
+      r = await api('updateEntry', Object.assign({ id: f.editId, baseRev: f.baseRev }, common));
+    } else {
+      const photos = [];
+      for (const p of f.photos) photos.push({ type: 'image/jpeg', data: await blobToBase64(p.blob) });
+      r = await api('createEntry', Object.assign({ requestId: f.requestId, photos }, common));
+    }
+    f.photos.forEach((p) => URL.revokeObjectURL(p.url));
+    if (S.cfg && !S.cfg.hinbans.includes(r.entry.hinban)) S.cfg.hinbans.push(r.entry.hinban);
+    if (S.form === f) { S.form = null; renderSent(r.entry, editing); }
+    else toast(editing ? '直しました' : '入れました');   // 送っている間にほかの画面へ移った時は、その画面を消さない
+  } catch (e) {
+    f.sending = false;
+    btn.disabled = false;
+    btn.textContent = label;
+    showError(e);   // 送り直しても、同じ番号（requestId）なので2件にならない
+  }
+}
+function renderSent(entry, edited) {
+  setMain(el('div', { class: 'card' }, [
+    h2(edited ? '直しました' : '入れました'),
+    el('p', {}, [shownJudge(entry), statusTag(entry.status), entry.photoCount ? null : tag('asking', '写真なし', '写真なし')]),
+    el('dl', { class: 'kv' }, [
+      el('dt', {}, bi('打ち上げた人')), el('dd', { text: entry.raiserName }),
+      el('dt', {}, bi('成形機')), el('dd', { text: entry.machine + '号機・' + entry.hinban }),
+      el('dt', {}, bi('気になった所')), el('dd', {}, [entry.symptom, viSpan(entry.symptom)])
+    ]),
+    el('hr', { class: 'sep' }),
+    el('div', { class: 'row' }, [
+      el('button', { type: 'button', class: 'btn', on: { click: () => { S.form = null; go('enter'); } } }, bi('続けて入れる')),
+      el('button', { type: 'button', class: 'btn', on: { click: () => viewDetail(entry.id, isAdmin() ? 'check' : 'mine') } }, bi('いま入れた物を見る'))
+    ])
+  ]));
+}
+
+// ---------------- 一覧 ----------------
+function entryItem(x, back) {
+  const kids = [
+    el('div', { class: 't' }, [x.machine + '号機・' + x.hinban + '・' + x.symptom, viSpan(x.symptom, 'in')]),
+    el('div', { class: 's', text: [fmtTime(x.createdAt), x.raiserName && S.me.role !== 'staff' ? '打ち上げ ' + x.raiserName : '', S.me.role !== 'staff' && x.enteredByName ? '入れた ' + x.enteredByName : ''].filter(Boolean).join('　') }),
+    el('div', {}, [statusTag(x.status),
+      shownJudge(x),
+      x.status === 'done' && S.me.role !== 'staff' ? checkTag(x.leaderCheck) : null,
+      x.photoCount ? null : tag('done', '写真なし', '写真なし'),
+      x.broken ? tag('ng', '写真か書類の欄が壊れている') : null,
+      x.inBook ? tag('done', '過去の打ち上げに載っている', '過去の打ち上げに載っている') : null])
+  ];
+  return el('button', { type: 'button', class: 'item', on: { click: () => viewDetail(x.id, back) } }, kids);
+}
+// 号機で絞るボタン（12/5 田中「入れた物と確かめるでも号機ごとにフィルタできるように」）。cur は選んでいる号機（'' は全部）
+function machineFilter(cur, pick, withVi) {
+  const row = el('div', { class: 'counts' }, [['', '全部']].concat((S.cfg.machines || []).map((v) => [v, v + '号機'])).map(([v, label]) =>
+    el('button', { type: 'button', class: 'chip' + (cur === v ? ' on' : ''), 'aria-pressed': cur === v ? 'true' : 'false',
+      on: { click: () => pick(v) } }, [label, withVi && !v ? viSpan('全部') : null])));
+  return el('div', { class: 'field' }, [el('div', { class: 'lab' }, withVi ? bi('成形機で絞る') : ['成形機で絞る']), row]);
+}
+// 設定から消えた号機を選んだままにしない（どのボタンも選ばれていないのに絞られている、を作らない）
+function knownMachine(m) { return m && (S.cfg.machines || []).indexOf(m) >= 0 ? m : ''; }
+async function viewMine() {
+  setMain(loading());
+  const seq = ++S.listSeq;
+  try {
+    const staff = S.me.role === 'staff';
+    const m = knownMachine(S.mineMachine);   // 12/5 田中「メンバーの自分の打ち上げにもいれといて」で、メンバーも絞れる
+    S.mineMachine = m;
+    const r = await api('listMine', m ? { machine: m } : {});
+    if (seq !== S.listSeq || S.tab !== 'mine') return;   // 待つ間にボタンを押し直した・ほかのタブへ移った時は描かない
+    const head = staff
+      ? el('div', { class: 'card' }, [el('div', { class: 'row stats' }, [
+          el('div', {}, [hint('今月の打ち上げ'), el('div', { class: 'stat', text: r.raisedMonth + '件' })]),
+          el('div', {}, [hint('全ての打ち上げ'), el('div', { class: 'stat', text: r.raisedTotal + '件' })])
+        ]), hint('「これは不良品？」と思ったら、リーダーに上げてください')])
+      : null;
+    setMain(h2(staff ? '自分の打ち上げ' : '入れた物'), head,
+      machineFilter(m, (v) => { S.mineMachine = v; viewMine(); }, true),   // 今月・全部の数（head）は絞らない
+      r.data.length ? el('div', {}, r.data.map((x) => entryItem(x, 'mine'))) : el('div', { class: 'empty' }, bi(m ? 'この号機は、まだありません' : 'まだありません')),
+      r.truncated ? hint('多いので、新しい 300 件だけ出しています') : null);
+  } catch (e) { if (seq === S.listSeq && S.tab === 'mine') showError(e); }
+}
+async function viewCheck(status) {
+  setMain(el('div', { class: 'empty', text: '読み込んでいます…' }));
+  const seq = ++S.listSeq;
+  try {
+    const m = knownMachine(S.checkMachine);
+    S.checkMachine = m;
+    const q = {};
+    if (status) q.status = status;
+    if (m) q.machine = m;
+    const r = await api('listAll', q);
+    if (seq !== S.listSeq || S.tab !== 'check') return;
+    S.counts = r.counts;                       // 上のタブの赤い数は、号機に関係なく全部の確認待ち
+    renderNav();
+    const cc = (m && r.machineCounts) || r.counts;   // 状態のボタンの数は、選んだ号機の中の数
+    const filters = el('div', { class: 'counts' }, [['', '全部'], ['wait', '確認待ち'], ['asking', '客先に確認中'], ['done', '確認済み'], ['void', '取り消し']]
+      .map(([k, label]) => el('button', { type: 'button', class: 'chip' + ((status || '') === k ? ' on' : ''), on: { click: () => viewCheck(k) } },
+        [label + (k ? ' ' + (cc[k] || 0) : '')])));
+    setMain(el('h2', { text: '確かめる' }), filters,
+      machineFilter(m, (v) => { S.checkMachine = v; viewCheck(status); }, false),
+      r.data.length ? el('div', {}, r.data.map((x) => entryItem(x, 'check'))) : el('div', { class: 'empty', text: m ? 'この号機は、ありません' : 'ありません' }),
+      r.truncated ? el('div', { class: 'hint', text: '多いので ' + r.data.length + ' 件だけ出しています（全部で ' + r.total + ' 件。確認待ち→客先に確認中→確認済み→取り消しの順、その中で新しい順）。ほかは状態や号機で絞るか、下の CSV で出してください' }) : null,
+      csvCard());
+  } catch (e) { if (seq === S.listSeq && S.tab === 'check') showError(e); }
+}
+function csvCard() {
+  const today = new Date();
+  const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const from = el('input', { type: 'date', value: ymd(new Date(today.getTime() - 6 * 864e5)) });
+  const to = el('input', { type: 'date', value: ymd(today) });
+  const btn = el('button', { type: 'button', class: 'btn', on: { click: async () => {
+    btn.disabled = true;
+    const f = from.value, t = to.value;   // 押した時の期間（待っている間に欄を変えても、ファイル名と中身をそろえる）
+    try {
+      const r = await api('exportCsv', { from: f, to: t });
+      download('打ち上げ_' + f + '_' + t + '.csv', 'text/csv;charset=utf-8', r.csv);
+      toast(r.count + '件を CSV にしました');
+    } catch (e) { showError(e); } finally { btn.disabled = false; }
+  } } }, ['CSV にする']);
+  return el('div', { class: 'card' }, [el('div', { class: 'lab', text: '週の紙用の CSV（期間）' }),
+    el('div', { class: 'row' }, [from, to, btn]),
+    el('div', { class: 'hint', text: '名前・まだ載せていない物・取り消した物も入ります（管理者用）。勉強会で配る時は「過去の打ち上げ」に載せた物から作ってください' })]);
+}
+
+// ---------------- 1件 ----------------
+async function viewDetail(id, back) {
+  setMain(loading());
+  let x;
+  try { x = (await api('getEntry', { id })).entry; } catch (e) { showError(e); return; }
+  const backBtn = el('button', { type: 'button', class: 'back', on: { click: () => go(back || S.tab) } }, ['‹ 一覧へ', viSpan('‹ 一覧へ', 'in')]);
+  if (x.view === 'book') { renderBookCards(x.hinban, [x], backBtn); return; }
+  const kv = [
+    ['日時', x.createdAt], ['成形機', x.machine + '号機'], ['品番', x.hinban], ['気になった所', x.symptom], ['一言', x.note],
+    ['打ち上げた人', x.raiserName], ['入れた人', x.enteredByName], ['したこと', x.doneAction], ['したことの中身', x.doneNote]
+  ].filter((p) => p[1]);
+  const pair = (ja, val, valJa) => val ? [el('dt', {}, bi(ja)), el('dd', {}, [val, valJa ? viSpan(valJa) : null])] : [];
+  const lead = el('div', { class: 'card' }, [
+    el('div', { class: 'lab' }, bi('リーダーの判断')),
+    el('p', {}, [judgeTag(x.leaderJudge)]),
+    el('dl', { class: 'kv' }, pair('判断の理由', x.leaderReason))
+  ]);
+  const result = el('div', { class: 'card' }, [
+    el('div', { class: 'lab' }, bi('管理者の確かめ')),
+    el('p', {}, [statusTag(x.status), x.status !== 'void' && x.finalJudge ? judgeTag(x.finalJudge) : null,
+      x.view !== 'raiser' && x.status !== 'void' ? checkTag(x.leaderCheck) : null,
+      x.inBook ? tag('done', '過去の打ち上げに載っている', '過去の打ち上げに載っている') : null]),
+    el('dl', { class: 'kv' }, [].concat(
+      pair('理由・コメント', x.reviewNote !== undefined ? x.reviewNote : x.reason), pair('管理者だけのメモ', x.adminMemo), pair('客先の答え', x.customerAnswer), pair('取り消しの理由', x.voidReason),
+      pair('確かめた人', x.reviewByName ? x.reviewByName + '　' + fmtTime(x.reviewAt) : '')))
+  ]);
+  const actions = [];
+  if (x.canEdit && x.status === 'wait') {
+    actions.push(el('div', { class: 'card' }, [el('div', { class: 'row' }, [
+      el('button', { type: 'button', class: 'btn', on: { click: () => { S.tab = 'enter'; renderNav(); viewEnter(x); } } }, bi('直す')),
+      voidButton(x, back)
+    ]), hint('管理者が確かめる前だけ、直す・取り消すができます')]));
+  }
+  setMain(backBtn, el('h2', { text: x.machine + '号機・' + x.hinban }),
+    el('div', { class: 'card' }, [photoBoxes(x, true), el('hr', { class: 'sep' }), el('dl', { class: 'kv' }, kv.flatMap((p) => pair(p[0], p[1], p[0] === '気になった所' || p[0] === 'したこと' ? p[1] : '')))]),
+    lead, result, ...actions,
+    x.view === 'full' && x.status !== 'void' ? reviewForm(x, back) : null,
+    x.view === 'full' && x.status === 'void' && (x.attachments || []).length ? attachmentList(x) : null);
+}
+// 取り消した物の書類（読むだけ）
+function attachmentList(x) {
+  return el('div', { class: 'card' }, [el('div', { class: 'lab', text: '書類（品質の確認など）' }),
+    ...x.attachments.map((a) => el('div', { class: 'row' }, [el('button', { type: 'button', class: 'back', on: { click: async () => {
+      try { const r = await api('getAttachment', { id: x.id, attId: a.id }); download(r.name, r.type, b64ToBlob(r.data, r.type)); }
+      catch (e) { showError(e); }
+    } } }, ['⬇ ' + a.name])]))]);
+}
+function voidButton(x, back) {
+  const btn = el('button', { type: 'button', class: 'btn danger', on: { click: () => {
+    const area = el('textarea', { maxlength: '200', placeholder: '取り消す理由（例: 品番の打ち間違い）' });
+    const ok = el('button', { type: 'button', class: 'btn danger', on: { click: async () => {
+      if (!area.value.trim()) { toast('取り消す理由を書いてください', true); return; }
+      ok.disabled = true;
+      try { await api('voidEntry', { id: x.id, baseRev: x.rev, reason: area.value.trim() }); toast('取り消しました'); viewDetail(x.id, back); }
+      catch (e) { ok.disabled = false; showError(e); }
+    } } }, bi('取り消す'));
+    btn.replaceWith(el('div', { class: 'field' }, [area, el('div', { class: 'row' }, [ok])]));
+  } } }, bi('取り消す…'));
+  return btn;
+}
+
+// ---------------- 管理者の確かめ（安田さん） ----------------
+function reviewForm(x, back) {
+  const st = {
+    finalJudge: x.finalJudge || '', leaderCheck: x.leaderCheck || '', reviewNote: x.reviewNote || '', adminMemo: x.adminMemo || '',
+    // 保存してある正誤が○×から決まる物なら「自動で入れた物」として扱う（△へ選び直した時に外す）
+    autoCheck: (x.finalJudge === 'ok' || x.finalJudge === 'ng') && (x.leaderJudge === 'ok' || x.leaderJudge === 'ng'),
+    customerAsked: !!x.customerAsked, customerAnswer: x.customerAnswer || '', inBook: !!x.inBookFlag,
+    add: [], remove: []
+  };
+  const box = el('div', { class: 'card' });
+  const render = () => {
+    const finals = el('div', { class: 'judges' + (st.finalJudge ? ' picked' : '') }, ['ok', 'ng', 'cond'].map((j) => el('button', {
+      type: 'button', class: 'judge ' + j + (st.finalJudge === j ? ' on' : ''), 'aria-pressed': st.finalJudge === j ? 'true' : 'false',
+      on: { click: () => {
+        st.finalJudge = st.finalJudge === j ? '' : j;
+        // 最終が○か×で、リーダーも○か×なら、正誤は「同じか」で決まる（違う組は GAS が断る）
+        if ((st.finalJudge === 'ok' || st.finalJudge === 'ng') && (x.leaderJudge === 'ok' || x.leaderJudge === 'ng')) {
+          st.leaderCheck = st.finalJudge === x.leaderJudge ? 'right' : 'wrong';
+          st.autoCheck = true;
+        } else if (st.autoCheck) {
+          st.leaderCheck = '';   // △や「選ばない」に変えた時は、自動で入れた正誤を外して選び直してもらう
+          st.autoCheck = false;
+        }
+        render();
+      } }
+    }, [el('span', { class: 'mk', text: JUDGE_MARK[j] }), JUDGE[j]])));
+    const checkRow = x.leaderJudge === 'unsure'
+      ? el('div', { class: 'hint', text: 'リーダーは「判断できない」なので、正しかったかは決めません' })
+      : chips(['right', 'wrong'], st.leaderCheck, (v) => { st.leaderCheck = v; st.autoCheck = false; render(); }, (v) => (v === 'right' ? '正しい' : '違う'));
+    const note = el('textarea', { maxlength: '400', placeholder: '判断の理由（過去の打ち上げにも出ます。例: ゲート側は 0.3mm までなら OK）' });
+    note.value = st.reviewNote;
+    note.addEventListener('input', () => { st.reviewNote = note.value; });
+    const memo = el('textarea', { maxlength: '400', placeholder: '管理者だけのメモ（客先とのやり取り・仮の見立てなど）' });
+    memo.value = st.adminMemo;
+    memo.addEventListener('input', () => { st.adminMemo = memo.value; });
+    const asked = el('input', { type: 'checkbox', id: 'asked', checked: st.customerAsked });
+    asked.addEventListener('change', () => { st.customerAsked = asked.checked; render(); });
+    const ans = el('textarea', { maxlength: '400', placeholder: '客先の答え（届いたら）' });
+    ans.value = st.customerAnswer;
+    ans.addEventListener('input', () => { st.customerAnswer = ans.value; });
+    const book = el('input', { type: 'checkbox', id: 'inbook', checked: st.inBook });
+    book.addEventListener('change', () => { st.inBook = book.checked; });
+
+    const atts = el('div', {}, [
+      ...(x.attachments || []).filter((a) => !st.remove.includes(a.id)).map((a) => el('div', { class: 'row' }, [
+        el('button', { type: 'button', class: 'back', on: { click: async () => {
+          try { const r = await api('getAttachment', { id: x.id, attId: a.id }); download(r.name, r.type, b64ToBlob(r.data, r.type)); }
+          catch (e) { showError(e); }
+        } } }, ['⬇ ' + a.name]),
+        el('button', { type: 'button', class: 'chip', on: { click: () => { st.remove.push(a.id); render(); } } }, ['外す'])
+      ])),
+      ...st.add.map((a, i) => el('div', { class: 'row' }, [el('span', { text: '＋ ' + a.name }),
+        el('button', { type: 'button', class: 'chip', on: { click: () => { st.add.splice(i, 1); render(); } } }, ['やめる'])])),
+      el('button', { type: 'button', class: 'btn', on: { click: async () => {
+        const file = await pickFile('attachInput');
+        if (!file) return;
+        const lim = (S.cfg.limits && S.cfg.limits.attachBytes) || 4 * 1024 * 1024;
+        if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) { toast('PDF・JPEG・PNG だけです', true); return; }
+        if (file.size > lim) { toast('大きすぎます（' + Math.floor(lim / 1024 / 1024) + 'MB まで）', true); return; }
+        const maxAttach = (S.cfg.limits && S.cfg.limits.attach) || 5;
+        const keptCount = (x.attachments || []).filter((a) => !st.remove.includes(a.id)).length;
+        if (keptCount + st.add.length + 1 > maxAttach) { toast('書類は ' + maxAttach + ' 個までです', true); return; }
+        const bodyChars = (S.cfg.limits && S.cfg.limits.bodyChars) || 9 * 1024 * 1024;
+        const total = st.add.reduce((n, a) => n + a.file.size, 0) + file.size;
+        if (Math.ceil(total / 3) * 4 > bodyChars - 256 * 1024) { toast('一度に送れる書類は合計で約' + Math.floor((bodyChars - 256 * 1024) * 3 / 4 / 1024 / 1024) + 'MB までです。一度保存してから、次を足してください', true); return; }
+        const chars = Array.from(file.name);
+        const dot = file.name.lastIndexOf('.');
+        const ext = dot > 0 && file.name.length - dot <= 6 ? file.name.slice(dot) : '';
+        const nm = chars.length <= 80 ? file.name : Array.from(file.name.slice(0, file.name.length - ext.length)).slice(0, 80 - Array.from(ext).length).join('') + ext;
+        st.add.push({ name: nm, type: file.type, file });
+        render();
+      } } }, ['書類を足す（PDF・写真）'])
+    ]);
+
+    const save = el('button', { type: 'button', class: 'btn main', on: { click: async () => {
+      const waitingNow = st.customerAsked && !visibleText(st.customerAnswer);   // 見えない字だけの答えは「答えなし」（GAS と同じ）
+      const problem = waitingNow && st.inBook ? '客先の答えを待つ間は、過去の打ち上げに載せられません。「過去の打ち上げに載せる」を外してください'
+        : !waitingNow && !st.finalJudge ? '最終の判断を選んでください（客先の答え待ちなら「客先に聞いた」を入れる）'
+        : !waitingNow && x.leaderJudge !== 'unsure' && !st.leaderCheck ? 'リーダーの判断が正しかったかを選んでください'
+        : !waitingNow && st.finalJudge === 'cond' && !visibleText(st.reviewNote) ? '△条件つきの時は、条件を「理由・コメント」に書いてください'
+        : !waitingNow && st.finalJudge && visibleText(x.reviewNote) && visibleText(st.reviewNote) && seenText(st.reviewNote) === seenText(x.reviewNote) && x.noteJudge !== st.finalJudge ? '最終の判断を決める・変える時は、理由・コメントもその判断に合わせて書き直してください（前の理由のままになっています）'
+        : !waitingNow && st.finalJudge && visibleText(x.reviewNote) && !visibleText(st.reviewNote) && x.noteJudge !== st.finalJudge ? '最終の判断を変えた時は、理由・コメントを新しく書いてください（前の判断の理由があります）'
+        : !waitingNow && st.inBook && (x.finalJudge || x.noteJudge) && (x.finalJudge || x.noteJudge) !== st.finalJudge && visibleText(st.customerAnswer) && seenText(st.customerAnswer) === seenText(x.customerAnswer) ? '最終の判断を変えた時は、前の客先の答えのまま過去の打ち上げに載せられません。客先の答えを確かめて書き直すか、「過去の打ち上げに載せる」を外してください'
+        : '';
+      if (problem) { toast(problem, true); return; }
+      save.disabled = true;
+      try {
+        const add = [];
+        for (const a of st.add) add.push({ type: a.type, name: a.name, data: await blobToBase64(a.file) });
+        const waiting = st.customerAsked && !visibleText(st.customerAnswer);   // 客先の答えを待つ間は、最終の判断を持たない（12/2）
+        const r = await api('reviewEntry', {
+          id: x.id, baseRev: x.rev, finalJudge: waiting ? '' : st.finalJudge, leaderCheck: x.leaderJudge === 'unsure' || waiting ? '' : st.leaderCheck,
+          reviewNote: st.reviewNote.trim(), adminMemo: st.adminMemo.trim(), customerAsked: st.customerAsked, customerAnswer: st.customerAsked ? st.customerAnswer.trim() : '',
+          inBook: st.inBook, addAttachments: add, removeAttachmentIds: st.remove
+        });
+        toast(STATUS[r.entry.status] + 'にしました');
+        viewDetail(x.id, back);
+      } catch (e) { save.disabled = false; showError(e); }
+    } } }, ['保存する']);
+
+    box.replaceChildren(...[
+      el('h2', { text: '確かめる（管理者）' }),
+      el('div', { class: 'field' }, [el('div', { class: 'lab', text: 'リーダーの判断は' }), checkRow]),
+      el('div', { class: 'field' }, [el('div', { class: 'lab', text: '最終の判断' }), finals,
+        el('div', { class: 'hint', text: '客先の答えを待つ時は、下の「客先に聞いた」だけ入れて保存（答えが空の間は、最終の判断は残りません）。△を過去の打ち上げに載せる時は、条件を「理由・コメント」に書く' })]),
+      el('div', { class: 'field' }, [el('div', { class: 'lab', text: '理由・コメント' }), note,
+        el('div', { class: 'hint', text: '入れたリーダーにはいつでも、打ち上げた本人には確認済みの後、過去の打ち上げに載せたら全員に見えます。名前や人の評価は書かない（それは下の「管理者だけのメモ」へ）。△の時は、使ってよい条件を必ず書く。最終の判断を決める・変える時は、その判断に合わせて書き直す' })]),
+      el('div', { class: 'field' }, [el('div', { class: 'lab', text: '管理者だけのメモ' }), memo,
+        el('div', { class: 'hint', text: '管理者だけが見られます。本人・リーダー・過去の打ち上げには出ません' })]),
+      el('label', { class: 'check', for: 'asked' }, [asked, '客先に聞いた']),
+      st.customerAsked ? el('div', { class: 'field' }, [el('div', { class: 'lab', text: '客先の答え' }), ans]) : null,
+      el('div', { class: 'field' }, [el('div', { class: 'lab', text: '書類（品質の確認など）' }), atts,
+        el('div', { class: 'hint', text: '書類は管理者だけが見られます。過去の打ち上げには出ません' })]),
+      el('label', { class: 'check', for: 'inbook' }, [book, '過去の打ち上げに載せる（最終の判断が決まった物だけ）']),
+      el('div', { class: 'hint', text: '過去の打ち上げには、写真・一言・判断の理由（理由・コメント。空ならリーダーの判断が正しい時だけリーダーの理由）・客先の答えが、名前なしで全員に出ます。文や写真に名前などが入っていないか確かめてから載せてください' }),
+      save,
+      x.status !== 'void' ? el('div', { class: 'row' }, [voidButton(x, back)]) : null
+    ].filter(Boolean));   // 出さない欄（null）を「null」という字にしない
+  };
+  render();
+  return box;
+}
+
+// ---------------- 過去の打ち上げ（11/30 は「見本帳」。12/1 田中のコメントで名前を変えた。中の名前は book のまま） ----------------
+// 件数の札: 「○ 使ってよい 2件」（12/1 田中「この○1とかって何？」→ 何の数かを字で出す）
+function countTag(j, n) { return n ? tag(j, JUDGE_MARK[j] + ' ' + JUDGE[j] + ' ' + n + '件', JUDGE[j]) : null; }
+async function viewBook() {
+  setMain(loading());
+  let list;
+  try { list = (await api('listBook')).data; } catch (e) { showError(e); return; }
+  const q = el('input', { type: 'text', placeholder: '品番で探す / Tìm theo mã sản phẩm', 'aria-label': '品番で探す', autocomplete: 'off' });
+  const box = el('div');
+  const machineRow = el('div', { class: 'counts' });
+  const draw = () => {
+    const s = q.value.trim().toUpperCase();
+    const m = S.bookMachine || '';
+    // 号機で絞る時は、その号機の件数と日付で出す（号機ごとの数はサーバーが m で返す）
+    const rows = list.map((x) => (m ? (x.m && Object.prototype.hasOwnProperty.call(x.m, m) ? Object.assign({ hinban: x.hinban }, x.m[m]) : null) : x))
+      .filter((x) => x && (!s || x.hinban.toUpperCase().includes(s)));
+    machineRow.replaceChildren(...[['', '全部']].concat((S.cfg.machines || []).map((v) => [v, v + '号機'])).map(([v, label]) =>
+      el('button', { type: 'button', class: 'chip' + (m === v ? ' on' : ''), 'aria-pressed': m === v ? 'true' : 'false',
+        on: { click: () => { S.bookMachine = v; draw(); } } }, [label, v ? null : viSpan('全部')])));
+    box.replaceChildren(...(rows.length ? rows.map((x) => el('button', { type: 'button', class: 'item', on: { click: () => viewBookItem(x.hinban, 'book') } }, [
+      el('div', { class: 't', text: x.hinban }),
+      el('div', {}, [countTag('ok', x.ok), countTag('cond', x.cond), countTag('ng', x.ng),
+        el('span', { class: 's' }, ['最後に足した日 ' + x.last, viSpan('最後に足した日', 'in')])])
+    ])) : [el('div', { class: 'empty' }, bi(!list.length ? 'まだ載っている物がありません' : (m && !s ? 'この号機は、まだ載っている物がありません' : '見つかりません')))]));
+  };
+  q.addEventListener('input', draw);
+  draw();
+  setMain(h2('過去の打ち上げ'),
+    hint('○＝使ってよい（客先 OK など）　△＝条件つき　×＝不良と決まった物。数字は件数。管理者が確かめた物だけが載ります'),
+    el('div', { class: 'field' }, [el('div', { class: 'lab' }, bi('成形機で絞る')), machineRow]),
+    el('div', { class: 'field' }, [q]), box);
+}
+async function viewBookItem(hinban, back) {
+  // 一覧で号機を絞って来た時は、その号機の物だけを GAS から受け取る（入れる画面から来た時は全部）
+  const m = back === 'book' ? (S.bookMachine || '') : '';
+  setMain(loading());
+  let r;
+  try { r = await api('getBookItems', m ? { hinban, machine: m } : { hinban }); } catch (e) { showError(e); return; }
+  const backBtn = el('button', { type: 'button', class: 'back', on: { click: () => (back === 'enter' ? viewEnter() : go(back || 'book')) } },
+    [back === 'enter' ? '‹ 入れる画面へ' : '‹ 過去の打ち上げへ', viSpan(back === 'enter' ? '‹ 入れる画面へ' : '‹ 過去の打ち上げへ', 'in')]);
+  const notes = [];
+  if (m) notes.push(el('button', { type: 'button', class: 'back', on: { click: () => { S.bookMachine = ''; viewBookItem(hinban, back); } } },
+    [m + '号機だけ出しています。全部の号機を見る ›', viSpan('全部の号機を見る', 'in')]));
+  if (r.truncated) notes.push(hint('多いので、新しい 300 件だけ出しています'));
+  renderBookCards(hinban, r.data, backBtn, notes.length ? el('div', {}, notes) : null);
+}
+function renderBookCards(hinban, rows, backBtn, extra) {
+  const pair = (ja, val) => val ? [el('dt', {}, bi(ja)), el('dd', { text: val })] : [];
+  setMain(backBtn, el('h2', {}, [hinban + ' の過去の打ち上げ', el('span', { class: 'vi', lang: 'vi', text: 'Báo cáo trước đây của ' + hinban })]), extra || null,
+    rows.length ? el('div', {}, rows.map((x) => el('div', { class: 'card' }, [
+      el('div', { class: 'row' }, [el('span', { class: 'mark ' + x.finalJudge, text: JUDGE_MARK[x.finalJudge] || '' }),
+        el('div', {}, [el('div', { class: 't' }, [(JUDGE[x.finalJudge] || '') + '・' + x.symptom,
+            el('span', { class: 'vi', lang: 'vi', text: [vi(JUDGE[x.finalJudge]), vi(x.symptom)].filter(Boolean).join(' · ') })]),
+          el('div', { class: 's', text: x.day + '　' + x.machine + '号機' })])]),
+      photoBoxes(x, true),
+      el('dl', { class: 'kv' }, [].concat(pair('一言', x.note), pair('判断の理由', x.reason), pair('客先の答え', x.customerAnswer)))
+    ]))) : el('div', { class: 'empty' }, bi('この品番は、まだ過去の打ち上げにありません')));
+}
+
+boot();
+</script>
+</body>
+</html>
