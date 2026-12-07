@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-Pz4nqfVF/s3x69OwIZbrg5DvcNtYxF9HQ/XrmuRpUDc='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-EBmaaQ8EIxHT3qDTpdfIO8IhqRKCVeeezF35N1xOK8w='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -543,6 +543,27 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
 .req-inp:focus{border-color:var(--pr);outline:none;box-shadow:0 0 0 2px rgba(26,90,92,.12)}
 .vac-preview{font-size:11px;font-weight:600;padding:5px 9px;border-radius:var(--rads);margin-top:5px;display:inline-block}
 .badge-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;border-radius:8px;background:var(--r);color:#fff;font-size:9px;font-weight:700;margin-left:3px;vertical-align:middle;padding:0 3px}
+/* 公開前チェック（2026-12-07） */
+.sr-card{border-left:4px solid var(--pr)}
+.sr-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.sr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;font-size:12px}
+.sr-muted{font-size:11px;color:var(--tx2);font-weight:400}
+.sr-sub{font-size:12px;font-weight:700;margin:12px 0 4px}
+.sr-tw{overflow-x:auto}
+.sr-t{font-size:11px}
+.sr-t td,.sr-t th{white-space:nowrap;vertical-align:middle}
+.sr-reason{min-width:200px;font-size:11px;padding:3px 6px}
+.sr-sel{font-size:11px;padding:2px 4px}
+.sr-comment{flex:1;min-width:240px;font-size:12px}
+.sr-date{width:160px;font-size:12px;padding:4px 6px}
+.sr-link{background:none;border:none;padding:0;color:var(--b);text-decoration:underline;cursor:pointer;font-size:inherit;text-align:left}
+.sr-list{margin:4px 0 4px 18px;padding:0;font-size:12px}
+.sr-job{border-top:1px dashed var(--bd);padding-top:6px;margin-top:6px}
+.sr-btns .btn{margin-right:4px}
+.sr-det{margin-top:10px;font-size:12px}
+.sr-det summary{cursor:pointer;color:var(--tx2)}
+.sr-busy{font-size:11px;color:var(--a)}
+.sr-hl{outline:3px solid #e8a020 !important;outline-offset:-2px}
 </style>
 </head>
 <body class="app-loading">
@@ -617,6 +638,7 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
     <!-- SHIFT TABLE -->
     <div class="pg" id="pg-sh">
       <div id="sh-notice"></div>
+      <div id="sr-panel"></div>
       <div class="stbar">
         <div class="dtabs" id="dt">
           <div class="dtab on" data-csp-click="h15" data-csp-source-click="setD('all',this)">全体</div>
@@ -1606,6 +1628,7 @@ function doLogout(){
   if (_saveTimer) clearTimeout(_saveTimer);
   notifyOffline();
   cUser=null;isA=false;
+  try { srResetReview_(); } catch(e) {}
   // セッション・トークンを破棄（次回はポータルからの入場が必要）
   try { pageMemoryStorage.removeItem(LS_USER); } catch(e) {}
   try { sessionStorage.removeItem(AUTH_TOKEN_KEY); } catch(e) {}
@@ -1628,6 +1651,7 @@ window.addEventListener('pagehide', notifyOffline);
   if (_saveTimer) clearTimeout(_saveTimer);
   notifyOffline();
   cUser = null; isA = false;
+  try { srResetReview_(); } catch(e) {}
   try { pageMemoryStorage.removeItem(LS_USER); } catch(e) {}
   try { sessionStorage.removeItem(AUTH_TOKEN_KEY); } catch(e) {}
   AUTH_TOKEN = null;
@@ -1672,8 +1696,14 @@ function rDB(){
   document.getElementById('tdt').textContent=`${td.getFullYear()}年${td.getMonth()+1}月${td.getDate()}日（${'日月火水木金土'[td.getDay()]}）`;
   const k=dkey(td.getFullYear(),td.getMonth(),td.getDate());
   // 全員のシフトを表示（管理者も従業員も）
+  // 公開前チェック：一般・リーダーは、未公開の期の日は自分の分だけ（GAS もほかの人の分を返さない）
+  const tv=isA?'all':srStaffView_(srPidOfDate_(k));
+  const todayList=tv==='all'?EMPLOYEES:tv==='own'?EMPLOYEES.filter(srIsMe_):[];
   let h='',wk=0;
-  EMPLOYEES.forEach(e=>{
+  if(tv==='own')h+='<div class="al ar" style="margin-bottom:6px">🔴 今の期のシフトは未確定（調整中）です。あなたの分だけ表示しています。変更の可能性があります。</div>';
+  else if(tv==='nolink')h+='<div class="al ar">🔴 今の期のシフトは未確定（調整中）です。あなたの分を表示できません。管理者に確認してください。</div>';
+  else if(tv==='none')h+='<div class="al aw">今の期のシフトはまだ公開されていません。</div>';
+  todayList.forEach(e=>{
     const s=(SHIFTS[e.id]||{})[k]||{type:'OFF',ot:0};
     const st=SHIFT_DEF[s.type]||SHIFT_DEF.OFF;
     const w=s.type!=='OFF'&&s.type!=='VAC';if(w)wk++;
@@ -1686,7 +1716,7 @@ function rDB(){
     </div>`;
   });
   document.getElementById('tsh').innerHTML=h||'<div style="font-size:12px;color:var(--tx2)">データなし</div>';
-  document.getElementById('m-w').textContent=wk;
+  document.getElementById('m-w').textContent=tv==='all'?wk:'—';
   // 従業員数は管理者のみ表示
   const mcTot=document.getElementById('mc-tot');
   if(mcTot)mcTot.style.display=isA?'':'none';
@@ -1700,7 +1730,7 @@ function rDB(){
   updAllBadges();
   let al='',ac=0,otc=0;
   // 次のシフトの締め切り（管理者・マスターだけ。件数のカードには数えない）
-  if(isA)al+=shiftDeadlineAlertHtml_();
+  if(isA)al+=REVIEW.active?srAdminAlertsHtml_():shiftDeadlineAlertHtml_();
   // アラート：管理者は全員分、従業員は自分のみ
   const alertTargets=isA?EMPLOYEES:(cUser?EMPLOYEES.filter(e=>String(e.id)===String(cUser.id)):[]);
   alertTargets.forEach(e=>{
@@ -1789,8 +1819,18 @@ function shiftDeadlineAlertHtml_(){
 function rShNotice_(){
   const el=document.getElementById('sh-notice');
   if(!el)return;
-  // 管理者・マスター：締め切りのアラート／従業員（一般・リーダー）：告知の案内
-  el.innerHTML=isA?shiftDeadlineAlertHtml_():`<div class="al ai">${escapeHtml(SHIFT_NOTICE_TEXT_)}</div>`;
+  // 管理者・マスター：締め切り・通知のアラートと確認パネル／従業員（一般・リーダー）：告知の案内と、未公開の期の表示
+  if(isA){
+    el.innerHTML=REVIEW.active?srAdminAlertsHtml_():shiftDeadlineAlertHtml_();
+    srEnsurePanel_();
+    return;
+  }
+  let h=`<div class="al ai">${escapeHtml(SHIFT_NOTICE_TEXT_)}</div>`;
+  const pid=srCurPid_(),sv=srStaffView_(pid),lb=escapeHtml(srPidLabel_(pid));
+  if(sv==='own')h+=`<div class="al ar" id="sr-staff-banner">🔴 ${lb}のシフトは未確定（調整中）です。あなたの分だけ表示しています。変更の可能性があります。</div>`;
+  else if(sv==='nolink')h+=`<div class="al ar" id="sr-staff-banner">🔴 ${lb}のシフトは未確定（調整中）です。あなたの分を表示できません。管理者に確認してください。</div>`;
+  else if(sv==='none')h+=`<div class="al aw" id="sr-staff-banner">${lb}のシフトはまだ公開されていません。公開されるとお知らせが届き、ここで見られるようになります。</div>`;
+  el.innerHTML=h;
 }
 
 function visEmps(){
@@ -1811,7 +1851,9 @@ function rSh(){
   rShNotice_();
   document.getElementById('mlbl').textContent=shiftPeriodLabel();
   const days=shiftPeriod();
-  const emps=visEmps();
+  // 公開前チェック：一般・リーダーは、未公開の期は自分の行だけ（始まった期）か、何も出さない（GAS もほかの人の分を返さない）
+  const sv=isA?'all':srStaffView_(srCurPid_());
+  const emps=sv==='all'?visEmps():sv==='own'?EMPLOYEES.filter(srIsMe_):[];
   const tdk=dkey(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate());
 
   // ヘッダ生成
@@ -1840,7 +1882,11 @@ function rSh(){
 
   let tb='<tbody>';
   const colSpan=days.length+5;
-  if(curD==='all'){
+  if(sv==='none'||sv==='nolink'){
+    tb+=`<tr><td colspan="${colSpan}" style="padding:18px;text-align:center;color:var(--tx2);font-size:12px">${sv==='none'?'この期のシフトはまだ公開されていません。':'あなたの分を表示できません。管理者に確認してください。'}</td></tr>`;
+  }else if(sv==='own'){
+    emps.forEach(e=>tb+=buildRow(e,days,tdk));
+  }else if(curD==='all'){
     Object.keys(DEPT_STRUCT).forEach(dept=>{
       const de=emps.filter(e=>e.dept===dept);if(!de.length)return;
       tb+=`<tr class="dept-hr"><td colspan="${colSpan}">${escapeHtml(dept)}（${de.length}名）</td></tr>`;
@@ -3339,6 +3385,7 @@ function handleUnauthorized_() {
   try { _base = null; _pendingLinks.length = 0; } catch(e) {}
   try { ROSTER = []; ROSTER_READY = false; } catch(e) {}
   try { sessionStorage.removeItem(AUTH_TOKEN_KEY); } catch(e) {}
+  try { srResetReview_(); } catch(e) {}
   AUTH_TOKEN = null; cUser = null; isA = false;
   try {
     document.body.classList.remove('app-loading');
@@ -3367,6 +3414,9 @@ async function gasCall_(action, payload) {
     const json = await res.json();
     if (json && json.error === 'unauthorized') { handleUnauthorized_(); return null; }
     if (!json || typeof json !== 'object') throw new Error('不正な応答');
+    if (json.review && Array.isArray(json.review.invalidated) && SR_WRITE_HOOK_ACTIONS_.indexOf(action) >= 0) {
+      try { srAfterBusinessWrite_(json.review); } catch (e) { console.warn('[review] 無効の知らせに失敗', e); }
+    }
     return json;
   } catch(e) { console.error('[gasCall_]', action, e); return null; }
   finally { if (isReqWrite) _reqWriteGen++; }
@@ -3437,6 +3487,541 @@ async function reloadReqsAndRender_() {
 // ページを閉じる・離れる時にオフライン通知（pagehideのみ使用）
 // ※ beforeunloadはリロードでも発火するため除外
 
+// ══ 公開前チェック（画面の部分・2026-12-07 ダミーで試作）══
+//   状態・印・判断・通知の記録は GAS（shift_review.gs）が持つ。画面は返ってきたものを見せ、操作を送るだけ。
+//   ・一般・リーダー：未公開の期は GAS が返さない（始まった期は自分の行だけ）。画面はその旨を出す。
+//   ・管理者・マスター：シフト表の上に確認パネル（作成責任者・依頼・判断・差し戻し・公開・通知の状況・履歴）。
+//   ・GAS でチェックを始めていない（review.active が無い）ときは、今までどおりの動き。
+let REVIEW = { active: false };
+let cRole = '';
+const SR_PANEL = { pid: '', data: null, loading: false, error: '', seq: 0, busy: false, msg: '', rules: {},
+  draft: { pid: '', seq: -1, judge: {}, comment: '', planned: null } };
+const SR_STATE_TEXT_ = { draft: '作成中', requested: '依頼中', published: '公開済み', shelved: '退避中' };
+const SR_STATE_CLS_ = { draft: 'bg-gray', requested: 'bg-a', published: 'bg-g', shelved: 'bg-p' };
+const SR_ITEM_TEXT_ = { night: '夜勤', holiday: '休みの日の出勤', hours: '勤務時間', streak: '連続勤務', rest: '勤務と勤務の間', ot: '計画残業' };
+const SR_HIST_TEXT_ = { owner_claim: '作成責任者になった', owner_release: '作成責任者から外れた', owner_change: '作成責任者を変えた',
+  request: 'チェックを依頼した', withdraw: '依頼を取り下げた', judge: '判断を保存した', return: '差し戻した', publish: '公開した',
+  invalidate: '依頼が無効になった', planned_date: '公開予定日', adjusting_notice: '調整中の通知を作った',
+  notify_confirmed: '通知：届いていたと確認', notify_requeue: '通知：送り直す', notify_manual: '通知：個別に連絡した',
+  shelve: '旧版に戻すため退避した', restore: '退避から戻した' };
+// 勤務を書く処理のうち、応答で「依頼が無効になった」を受け取るもの（gasCall_ が見る）
+const SR_WRITE_HOOK_ACTIONS_ = ['saveShiftPatch', 'decideRequest', 'cancelRequest', 'setFurikae'];
+
+function srPad2_(n) { return String(n).padStart(2, '0'); }
+function srPid_(y, m) { return y + '-' + srPad2_(m + 1); }            // m は0始まり（cM と同じ）。期＝その月の21日〜翌月20日
+function srCurPid_() { return srPid_(cY, cM); }
+function srTodayKey_() { return dkey(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate()); }
+function srPidOfDate_(k) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(k || ''));
+  if (!m) return null;
+  let y = Number(m[1]), mo = Number(m[2]);
+  if (Number(m[3]) < 21) { mo -= 1; if (mo < 1) { mo = 12; y -= 1; } }
+  return y + '-' + srPad2_(mo);
+}
+function srNextPid_(pid, n) {
+  let y = Number(pid.slice(0, 4)), mo = Number(pid.slice(5, 7)) + n;
+  while (mo > 12) { mo -= 12; y++; }
+  while (mo < 1) { mo += 12; y--; }
+  return y + '-' + srPad2_(mo);
+}
+function srMd_(k) { return Number(String(k).slice(5, 7)) + '月' + Number(String(k).slice(8, 10)) + '日'; }
+function srMdShort_(k) { return Number(String(k).slice(5, 7)) + '/' + Number(String(k).slice(8, 10)); }
+function srPidLabel_(pid) { return srMd_(pid + '-21') + '〜' + srMd_(srNextPid_(pid, 1) + '-20'); }
+function srTs_(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return String(v);
+  return `${d.getMonth() + 1}/${d.getDate()} ${srPad2_(d.getHours())}:${srPad2_(d.getMinutes())}`;
+}
+function srReviewOn_(pid) { return !!(REVIEW && REVIEW.active && REVIEW.from && pid && pid >= REVIEW.from); }
+function srAdminPeriod_(pid) { return (REVIEW.periods || {})[pid] || { state: 'draft', ownerId: '' }; }
+function srNameOf_(id) {
+  if (!id) return '';
+  const r = (ROSTER || []).find(x => x && String(x.id) === String(id));
+  if (r && r.name) return r.name;
+  const e = EMPLOYEES.find(x => x && String(x.id) === String(id));
+  return e && e.name ? e.name : '';
+}
+function srIsMe_(e) { return !!(cUser && e && String(e.id) === String(cUser.id)); }
+// 一般・リーダーに、その期をどう見せるか：all 全部／own 自分の行だけ（未確定）／nolink 自分の行が分からない／none まだ公開されていない
+function srStaffView_(pid) {
+  if (!srReviewOn_(pid)) return 'all';
+  if ((REVIEW.published || []).indexOf(pid) >= 0) return 'all';
+  if ((REVIEW.ownOnly || []).indexOf(pid) >= 0) return REVIEW.linked ? 'own' : 'nolink';
+  return 'none';
+}
+// loadShiftData の review を受け取る（形が違えば今までどおりの動きにする）
+function srApplyLoadedReview_(rv) {
+  const ok = !!(rv && typeof rv === 'object' && rv.active === true && /^\d{4}-\d{2}$/.test(String(rv.from || '')));
+  REVIEW = ok ? rv : { active: false };
+  SR_PANEL.seq++; SR_PANEL.loading = false;
+  SR_PANEL.data = null; SR_PANEL.error = ''; SR_PANEL.pid = '';   // 確認パネルは次の描画で読み直す（入力中の判断は draft に残る）
+}
+function srResetReview_() {
+  REVIEW = { active: false }; cRole = '';
+  SR_PANEL.seq++; SR_PANEL.data = null; SR_PANEL.pid = ''; SR_PANEL.loading = false; SR_PANEL.busy = false; SR_PANEL.msg = '';
+  SR_PANEL.draft = { pid: '', seq: -1, judge: {}, comment: '', planned: null };
+}
+
+// ── 管理者・マスターの締め切り・通知のアラート（チェックを始めているとき。始めていなければ 12/05 の表示のまま）──
+function srAdminAlertsHtml_() {
+  let h = '';
+  const d = TODAY.getDate(), curP = srPidOfDate_(srTodayKey_());
+  // 始まっているのに未公開の期
+  for (let p = REVIEW.from, n = 0; p <= curP && n < 60; p = srNextPid_(p, 1), n++) {
+    if (srAdminPeriod_(p).state !== 'published') h += `<div class="al ar">🔴 ${escapeHtml(srPidLabel_(p))}：未公開のまま期が始まりました。一般・リーダーには自分の分だけ『未確定』で見えています。</div>`;
+  }
+  // 次の期（7日〜20日）
+  if (d >= SHIFT_REMIND_FROM_DAY_ && d <= 20) {
+    const np = srNextPid_(curP, 1);
+    if (!srReviewOn_(np)) h += shiftDeadlineAlertHtml_();
+    else {
+      const pr = srAdminPeriod_(np);
+      if (pr.state !== 'published') {
+        const lb = escapeHtml(srPidLabel_(np));
+        const dl = `${TODAY.getMonth() + 1}/${SHIFT_DEADLINE_DAY_}（${'日月火水木金土'[new Date(TODAY.getFullYear(), TODAY.getMonth(), SHIFT_DEADLINE_DAY_).getDay()]}）`;
+        const mine = !!(cUser && pr.ownerId && String(pr.ownerId) === String(cUser.id));
+        let now;
+        if (pr.state === 'requested') now = mine ? '依頼中・別の管理者の確認待ちです' : '依頼中・チェック待ちです（作成責任者以外の管理者が確認してください）';
+        else if (pr.state === 'shelved') now = '退避中です';
+        else now = '作成中です（作成責任者：' + (pr.ownerId ? (srNameOf_(pr.ownerId) || '登録済み') : '未定') + '）';
+        if (d <= SHIFT_DEADLINE_DAY_) {
+          const left = SHIFT_DEADLINE_DAY_ - d;
+          h += `<div class="al aw">📅 次のシフト（${lb}）は <strong>${escapeHtml(dl)}</strong> までに公開してください（${left > 0 ? 'あと' + left + '日' : '今日が期限です'}）。今は${escapeHtml(now)}。</div>`;
+        } else {
+          h += `<div class="al ar">⚠ 期限の <strong>${escapeHtml(dl)}</strong> を過ぎました。次のシフト（${lb}）はまだ公開されていません。今は${escapeHtml(now)}。</div>`;
+        }
+      }
+    }
+  }
+  const ni = Number(REVIEW.notifyIssues) || 0;
+  if (ni > 0) h += `<div class="al ar">📨 止まっている・個別に連絡が必要な通知が ${ni}件あります。シフト表の確認パネルの「通知の状況」で確かめてください。</div>`;
+  return h;
+}
+function srRefreshAlerts_() {
+  try {
+    const el = document.getElementById('sh-notice');
+    if (el && isA) el.innerHTML = REVIEW.active ? srAdminAlertsHtml_() : shiftDeadlineAlertHtml_();
+    rDB();
+  } catch (e) { console.warn('[review] アラートの更新に失敗', e); }
+}
+
+// ── 確認パネル（管理者・マスター）──────────────────────────────
+function srEnsurePanel_() {
+  const el = document.getElementById('sr-panel');
+  if (!el) return;
+  const pid = srCurPid_();
+  if (!isA || !srReviewOn_(pid)) { el.innerHTML = ''; SR_PANEL.pid = ''; return; }
+  if (SR_PANEL.pid === pid && (SR_PANEL.data || SR_PANEL.loading || SR_PANEL.error)) { if (!el.firstChild) srPaintPanel_(); return; }
+  srLoadPanel_(pid);
+}
+async function srLoadPanel_(pid) {
+  const seq = ++SR_PANEL.seq;
+  SR_PANEL.pid = pid; SR_PANEL.loading = true; SR_PANEL.error = '';
+  if (SR_PANEL.data && SR_PANEL.data.periodId !== pid) SR_PANEL.data = null;
+  srPaintPanel_();
+  const r = await gasCall_('getReviewState', { periodId: pid });
+  if (seq !== SR_PANEL.seq || !isA) return;
+  SR_PANEL.loading = false;
+  if (!r || !r.ok || !r.review) {
+    SR_PANEL.data = null;
+    SR_PANEL.error = (r && r.message) || '確認の情報を読み込めませんでした。「最新にする」を押してください。';
+    srPaintPanel_();
+    return;
+  }
+  const v = r.review;
+  SR_PANEL.data = v; SR_PANEL.rules = r.rules || {};
+  if (REVIEW.active) {
+    REVIEW.periods = REVIEW.periods || {};
+    REVIEW.periods[pid] = { state: v.state, ownerId: v.ownerId, version: v.version, requestSeq: v.requestSeq, plannedDate: v.plannedDate };
+    if (typeof r.notifyIssues === 'number') REVIEW.notifyIssues = r.notifyIssues;
+  }
+  srPaintPanel_();
+  srRefreshAlerts_();
+}
+function srMarkText_(m) {
+  const R = SR_PANEL.rules || {};
+  switch (m.item) {
+    case 'night': return `${m.value}回（部署の平均 ${m.avg}回）`;
+    case 'holiday': return `${m.value}回（部署の平均 ${m.avg}回）`;
+    case 'hours': return `${m.value}時間（部署の平均 ${m.avg}時間）`;
+    case 'ot': return `${m.value}時間（上限 ${R.otLimit || 42}時間）`;
+    case 'streak': return `${m.value}日（${srMdShort_(m.from)}〜${srMdShort_(m.to)}）${m.carried ? '・前の期から続く' + m.carried + '日を含む' : ''}`;
+    case 'rest': {
+      const list = m.list || [];
+      return `最短 ${m.value}時間（` + list.slice(0, 3).map(x => `${srMdShort_(x.from)}→${srMdShort_(x.to)} ${x.hours}時間`).join('、') + (list.length > 3 ? ' ほか' : '') + '）';
+    }
+    default: return String(m.value);
+  }
+}
+function srMarksHtml_(v, dr, dis) {
+  const marks = v.marks || [];
+  const canJudge = v.state === 'requested' && !v.isOwner;
+  if (!marks.length) return '<div class="sr-sub">偏りの印</div><div class="sr-muted">印はありません。</div>';
+  let h = `<div class="sr-sub">偏りの印（${marks.length}件）${canJudge ? '<span class="sr-muted">　印ごとに「適切（理由）」か「要修正」を選んで［判断を保存］を押してください。名前を押すとシフト表のその行を開きます。</span>' : ''}</div>`;
+  h += '<div class="sr-tw"><table class="t sr-t"><thead><tr><th>部署</th><th>氏名</th><th>項目</th><th>内容</th><th>判断</th><th>理由</th><th>判断した人</th></tr></thead><tbody>';
+  marks.forEach(m => {
+    const j = (v.judgements || {})[m.key] || null;
+    const dj = dr.judge[m.key];
+    const d = dj ? dj.d : (j ? j.d : '');
+    const r = dj ? dj.r : (j ? (j.r || '') : '');
+    let jc, rc;
+    if (canJudge) {
+      jc = `<select class="sel sr-sel" data-sr-draft="judge-d" data-key="${escapeAttr(m.key)}"${dis}><option value=""${d === '' ? ' selected' : ''}>未判定</option><option value="ok"${d === 'ok' ? ' selected' : ''}>適切</option><option value="fix"${d === 'fix' ? ' selected' : ''}>要修正</option></select>`;
+      rc = `<input type="text" class="fi sr-reason" maxlength="200" placeholder="${d === 'ok' ? '適切とした理由（必須）' : '理由・メモ'}" value="${escapeAttr(r)}" data-sr-draft="judge-r" data-key="${escapeAttr(m.key)}"${dis}>`;
+    } else {
+      jc = d === 'ok' ? '<span class="badge bg-g">適切</span>' : d === 'fix' ? '<span class="badge bg-r">要修正</span>' : '<span class="badge bg-gray">未判定</span>';
+      rc = escapeHtml(r);
+    }
+    const by = j ? `${escapeHtml(j.byName || '')} <span class="sr-muted">${escapeHtml(srTs_(j.at))}</span>` : '';
+    h += `<tr data-sr-mark="${escapeAttr(m.key)}"><td>${escapeHtml(m.dept)}</td><td><button type="button" class="sr-link" data-sr-action="focusMark" data-key="${escapeAttr(m.key)}">${escapeHtml(m.name || m.eid)}</button></td><td>${escapeHtml(m.label || m.item)}</td><td>${escapeHtml(srMarkText_(m))}</td><td>${jc}</td><td>${rc}</td><td>${by}</td></tr>`;
+  });
+  h += '</tbody></table></div>';
+  if (canJudge) {
+    const n = Object.keys(dr.judge).length;
+    h += `<div class="sr-row"><button type="button" class="btn pri sm" data-sr-action="saveJudge"${dis}>判断を保存</button><span class="sr-muted" id="sr-unsaved">${n ? '保存していない判断が ' + n + '件あります（保存するまで公開の条件に数えません）' : ''}</span></div>`;
+  }
+  return h;
+}
+function srPublishBoxHtml_(v, dr, dis) {
+  const rd = v.readiness || { undecided: [], fix: [], message: '' };
+  let h = '<div class="sr-sub">公開</div>';
+  if (rd.message) {
+    h += `<div class="al aw" id="sr-not-ready">${escapeHtml(rd.message)}</div><ul class="sr-list">`;
+    const li = (x, tag) => `<li><button type="button" class="sr-link" data-sr-action="focusMark" data-key="${escapeAttr(x.key)}">${escapeHtml(x.dept)}：${escapeHtml(x.name || x.eid)} の${escapeHtml(SR_ITEM_TEXT_[x.item] || x.item)}（${tag}）</button></li>`;
+    (rd.undecided || []).forEach(x => { h += li(x, '未判定'); });
+    (rd.fix || []).forEach(x => { h += li(x, '要修正'); });
+    h += '</ul>';
+  } else {
+    h += '<div class="al aok">✓ すべての印に判断があり、要修正はありません。公開できます。</div>';
+  }
+  h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="publish"${v.canPublish && !SR_PANEL.busy ? '' : ' disabled'}>✅ 公開する</button><span class="sr-muted">公開すると、従業員全員に LINE WORKS で通知します。</span></div>`;
+  h += `<div class="sr-row"><textarea class="fi sr-comment" id="sr-return-comment" maxlength="500" rows="2" placeholder="差し戻しのコメント（必須）：直してほしいところ" data-sr-draft="comment"${dis}>${escapeHtml(dr.comment || '')}</textarea><button type="button" class="btn danger sm" data-sr-action="return"${dis}>↩ 差し戻す</button></div>`;
+  return h;
+}
+// 通知の状況（宛先ごと）。送信成功は「送信成功（試験：送らない設定）」と「届いていたと確認」を含めて数える
+const SR_N_GROUP_ = [['送信成功', ['sent', 'dry', 'confirmed']], ['送信失敗', ['failed']], ['未送信', ['queued']], ['送信中', ['sending']],
+  ['結果不明', ['unknown']], ['個別に連絡が必要', ['unlinked', 'nolw']], ['個別に連絡済み', ['manual']], ['取りやめ', ['cancelled']]];
+const SR_N_CLS_ = { sent: 'bg-g', dry: 'bg-g', confirmed: 'bg-g', manual: 'bg-b', failed: 'bg-r', unknown: 'bg-r', unlinked: 'bg-r', nolw: 'bg-r', queued: 'bg-a', sending: 'bg-a', cancelled: 'bg-gray' };
+function srNotifyHtml_(v, dis) {
+  const jobs = ((v.notify && v.notify.jobs) || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  if (!jobs.length) return '';
+  let h = '<div class="sr-sub">通知の状況</div>';
+  jobs.forEach(j => {
+    const c = j.counts || {}, rows = j.rows || [];
+    const unit = rows.some(r => r.eid === '*') ? '件' : '人';
+    const parts = SR_N_GROUP_.map(([lab, sts]) => [lab, sts.reduce((n, s) => n + (c[s] || 0), 0)]).filter(x => x[1] > 0).map(x => `${x[0]} ${x[1]}${unit}`);
+    const issues = rows.filter(r => ['failed', 'queued', 'sending', 'unknown', 'unlinked', 'nolw'].indexOf(r.status) >= 0);
+    const canResend = (c.failed || 0) + (c.queued || 0) > 0;
+    h += `<div class="sr-job" data-sr-job="${escapeAttr(j.jobId)}"><div class="sr-row"><strong>${escapeHtml(j.kindLabel || j.kind)}</strong><span class="sr-muted">${escapeHtml(srTs_(j.createdAt))}</span><span class="sr-counts">${escapeHtml(parts.join('・'))}</span>`;
+    if (canResend) h += `<button type="button" class="btn sm pri" data-sr-action="resend" data-job="${escapeAttr(j.jobId)}"${dis}>未送信・送信失敗の人に送る</button>`;
+    h += '</div>';
+    if (canResend) h += '<div class="sr-muted">「未送信・送信失敗の人に送る」は、送信成功・送信中・結果不明・個別に連絡が必要な人には送りません。</div>';
+    const rowHtml = r => {
+      const da = `data-row="${escapeAttr(r.id)}" data-job="${escapeAttr(j.jobId)}" data-name="${escapeAttr(r.name || '')}"`;
+      let b = '';
+      if (r.status === 'unknown') b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="confirmed" ${da}${dis}>届いていた</button><button type="button" class="btn sm" data-sr-action="resolve" data-res="requeue" ${da}${dis}>送り直す</button>`;
+      if (['unknown', 'failed', 'unlinked', 'nolw', 'queued'].indexOf(r.status) >= 0) b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="manual" ${da}${dis}>個別に連絡した</button>`;
+      return `<tr data-sr-status="${escapeAttr(r.status)}"><td>${escapeHtml(r.name || r.eid)}</td><td><span class="badge ${SR_N_CLS_[r.status] || 'bg-gray'}">${escapeHtml(r.label || r.status)}</span></td><td>${escapeHtml(srTs_(r.lastAt))}${r.lastByName ? '・' + escapeHtml(r.lastByName) : ''}</td><td>${escapeHtml(r.note || '')}</td><td class="sr-btns">${b}</td></tr>`;
+    };
+    const thead = '<thead><tr><th>宛先</th><th>状態</th><th>最後の操作</th><th>メモ</th><th></th></tr></thead>';
+    if (issues.length) h += `<div class="sr-tw"><table class="t sr-t sr-issues">${thead}<tbody>${issues.map(rowHtml).join('')}</tbody></table></div>`;
+    h += `<details class="sr-det"><summary>宛先ごとの全部（${rows.length}件）</summary><div class="sr-tw"><table class="t sr-t">${thead}<tbody>${rows.map(rowHtml).join('')}</tbody></table></div></details></div>`;
+  });
+  return h;
+}
+function srHistoryHtml_(v) {
+  const hist = (v.history || []).slice().reverse();
+  const eds = v.editors || [];
+  let h = `<details class="sr-det" id="sr-history"><summary>履歴（${hist.length}件）・この期の勤務を保存した人（${eds.length}人）</summary>`;
+  if (eds.length) h += '<div class="sr-muted" style="margin:6px 0">勤務を保存した人：' + eds.map(e => `${escapeHtml(e.name || e.id)}（${Number(e.count) || 0}回・最後 ${escapeHtml(srTs_(e.last))}）`).join('、') + '</div>';
+  if (hist.length) {
+    h += '<div class="sr-tw"><table class="t sr-t"><thead><tr><th>日時</th><th>操作</th><th>した人</th><th>内容</th></tr></thead><tbody>';
+    hist.forEach(x => {
+      const act = String(x.action || '');
+      let det = x.detail || '';
+      if (act === 'owner_change') det = `${x.fromName || x.fromId || '未定'} → ${x.toName || x.toId}` + (det ? '・' + det : '');
+      else if ((act === 'return' || act.indexOf('notify_') === 0) && (x.toName || x.toId)) det = `${x.toName || x.toId}：${det}`;
+      h += `<tr><td>${escapeHtml(srTs_(x.ts))}</td><td>${escapeHtml(SR_HIST_TEXT_[act] || act)}</td><td>${escapeHtml(x.actorName || x.actorId || '自動')}</td><td>${escapeHtml(det)}</td></tr>`;
+    });
+    h += '</tbody></table></div>';
+  }
+  return h + '</details>';
+}
+function srPaintPanel_() {
+  const el = document.getElementById('sr-panel');
+  if (!el) return;
+  const pid = srCurPid_();
+  if (!isA || !srReviewOn_(pid)) { el.innerHTML = ''; return; }
+  const P = SR_PANEL, v = P.data;
+  const head = badge => `<div class="sr-head"><span class="stl" style="margin:0">🔎 公開前チェック　${escapeHtml(srPidLabel_(pid))}</span>${badge || ''}<span style="flex:1"></span>${P.busy ? '<span class="sr-busy">送信中…</span>' : ''}<button type="button" class="btn sm" data-sr-action="reload"${P.busy ? ' disabled' : ''}>🔄 最新にする</button></div>`;
+  if (!v) {
+    el.innerHTML = `<div class="card sr-card">${head('')}` + (P.loading ? '<div class="sr-muted">読み込み中…</div>' : `<div class="al ar">${escapeHtml(P.error || '読み込めませんでした。')}</div>`) + '</div>';
+    return;
+  }
+  // 入力中の判断・コメントは、同じ期・同じ依頼の間だけ残す
+  if (P.draft.pid !== v.periodId || P.draft.seq !== v.requestSeq) P.draft = { pid: v.periodId, seq: v.requestSeq, judge: {}, comment: '', planned: null };
+  const dr = P.draft, st = v.state, dis = P.busy ? ' disabled' : '';
+  let h = `<div class="card sr-card" data-sr-state="${escapeAttr(st)}">${head(`<span class="badge ${SR_STATE_CLS_[st] || 'bg-gray'}" id="sr-state">${escapeHtml(SR_STATE_TEXT_[st] || st)}</span>`)}`;
+  if (P.msg) h += `<div class="al aok" id="sr-msg">${escapeHtml(P.msg)}</div>`;
+  // 作成責任者
+  h += `<div class="sr-row"><span>作成責任者：<strong id="sr-owner">${escapeHtml(v.ownerId ? (v.ownerName || v.ownerId) : '未定')}</strong>${v.isOwner ? '（あなた）' : ''}</span>`;
+  if (st === 'draft') {
+    if (!v.ownerId) h += `<button type="button" class="btn sm pri" data-sr-action="claim"${dis}>この期の作成責任者になる</button>`;
+    if (v.isOwner) h += `<button type="button" class="btn sm" data-sr-action="release"${dis}>作成責任者から外れる</button>`;
+    if (cRole === 'master' && (v.candidates || []).length) {
+      h += `<select class="sel sr-sel" id="sr-owner-to"><option value="">（変更先を選ぶ）</option>${v.candidates.filter(c => c.id !== v.ownerId).map(c => `<option value="${escapeAttr(c.id)}">${escapeHtml(c.name || c.id)}</option>`).join('')}</select><button type="button" class="btn sm" data-sr-action="changeOwner"${dis}>作成責任者を変える（マスター）</button>`;
+    }
+  }
+  h += '</div>';
+  // 理由（無効・差し戻し）と状態ごとの案内
+  if (st === 'draft' && v.invalidReason) h += `<div class="al ar" id="sr-invalid">⚠ ${escapeHtml(v.invalidReason)}</div>`;
+  if (st === 'draft' && v.returnComment) h += `<div class="al aw" id="sr-returned">↩ 差し戻されました。コメント：${escapeHtml(v.returnComment)}</div>`;
+  if (st === 'published') h += `<div class="al aok">✓ 公開済みです（${escapeHtml(srTs_(v.publishedAt))}・${escapeHtml(v.publishedByName || '')}）。公開したあとの変更は再チェックしません。</div>`;
+  if (st === 'shelved') h += '<div class="al aw">この期は、旧版に戻すために退避中です。新しい版に戻して「退避した期を戻す」を実行すると作成中に戻ります。</div>';
+  if (st === 'draft' && v.isOwner) h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="request"${dis}>✉ チェックを依頼する</button><span class="sr-muted">依頼すると、偏りの印を GAS が計算して記録し、ほかの管理者に通知します。依頼のあとに勤務が変わると、依頼は無効になります。</span></div>`;
+  if (st === 'draft' && !v.isOwner && v.ownerId) h += '<div class="sr-muted">依頼できるのは作成責任者だけです。勤務を作るのは手伝えます。</div>';
+  if (st === 'draft' && !v.ownerId) h += '<div class="sr-muted">作成責任者が決まると、その人がチェックを依頼できます。</div>';
+  if (st === 'requested') h += `<div class="sr-row sr-muted">依頼：${escapeHtml(srTs_(v.requestedAt))}　${escapeHtml(v.requestedByName || '')}（${Number(v.requestSeq) || 0}回目）</div>`;
+  if (st === 'requested' && v.isOwner) h += `<div class="al ai" id="sr-owner-wait">別の管理者の確認待ちです。このシフトはあなたが作成したため、別の管理者が確認して公開します。</div><div class="sr-row"><button type="button" class="btn sm" data-sr-action="withdraw"${dis}>依頼を取り下げる</button><button type="button" class="btn pri" disabled>✅ 公開する</button></div>`;
+  // 印の一覧と判断
+  if (st === 'requested' || st === 'published') h += srMarksHtml_(v, dr, dis);
+  // 公開できない理由と公開・差し戻し
+  if (st === 'requested' && !v.isOwner) h += srPublishBoxHtml_(v, dr, dis);
+  // 公開予定日
+  if (st === 'draft' || st === 'requested') {
+    h += `<div class="sr-row"><span>公開予定日：</span><input type="date" class="fi sr-date" id="sr-planned" value="${escapeAttr(dr.planned != null ? dr.planned : (v.plannedDate || ''))}" data-sr-draft="planned"${dis}><button type="button" class="btn sm" data-sr-action="planned"${dis}>保存</button><span class="sr-muted">入れると、15日の「調整中」の通知に「◯日ごろに公開予定」と入ります。空で保存すると消します。</span></div>`;
+  }
+  h += srNotifyHtml_(v, dis);
+  h += srHistoryHtml_(v);
+  h += '</div>';
+  el.innerHTML = h;
+}
+// 入力中の判断・コメント・公開予定日を覚えておく（描き直しで消さない）
+function srOnDraft_(ev) {
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-sr-draft]') : null;
+  if (!el) return;
+  const dr = SR_PANEL.draft, kind = el.dataset.srDraft, v = SR_PANEL.data;
+  if (kind === 'comment') { dr.comment = el.value; return; }
+  if (kind === 'planned') { dr.planned = el.value; return; }
+  const key = el.dataset.key;
+  if (!key || !v) return;
+  const j = (v.judgements || {})[key];
+  const cur = dr.judge[key] || { d: j ? j.d : '', r: j ? (j.r || '') : '' };
+  if (kind === 'judge-d') cur.d = el.value; else cur.r = el.value;
+  const same = j ? (cur.d === j.d && cur.r === (j.r || '')) : (cur.d === '' && cur.r === '');
+  if (same) delete dr.judge[key]; else dr.judge[key] = cur;
+  if (kind === 'judge-d') {
+    const tr = el.closest('tr'), inp = tr && tr.querySelector('[data-sr-draft="judge-r"]');
+    if (inp) inp.placeholder = cur.d === 'ok' ? '適切とした理由（必須）' : '理由・メモ';
+  }
+  const n = Object.keys(dr.judge).length, u = document.getElementById('sr-unsaved');
+  if (u) u.textContent = n ? '保存していない判断が ' + n + '件あります（保存するまで公開の条件に数えません）' : '';
+}
+document.addEventListener('input', srOnDraft_);
+document.addEventListener('change', srOnDraft_);
+document.addEventListener('click', ev => {
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-sr-action]') : null;
+  if (!el) return;
+  ev.preventDefault();
+  srOnAction_(el.dataset.srAction, el);
+});
+// 名前・未判定の項目を押したとき：部署のタブを合わせ、その人の行（と日）を目立たせる
+function srFocusMark_(key) {
+  const v = SR_PANEL.data;
+  const m = v && (v.marks || []).find(x => x.key === key);
+  if (!m) return;
+  const tabs = Array.from(document.querySelectorAll('#dt .dtab'));
+  const tab = tabs.find(t => t.textContent.trim() === m.dept) || tabs[0];
+  if (tab) setD(tab === tabs[0] ? 'all' : m.dept, tab);
+  const flash = node => { if (!node) return; node.classList.add('sr-hl'); setTimeout(() => node.classList.remove('sr-hl'), 3000); };
+  const row = Array.from(document.querySelectorAll('#stbl tr[data-eid]')).find(tr => tr.dataset.eid === String(m.eid));
+  if (row) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); flash(row); }
+  // 連続勤務は始まり〜終わりの日、勤務の間はその前後の日（表に出ている日だけ）
+  const pairs = m.item === 'streak' && m.from && m.to ? [[m.from, m.to]] : (m.list || []).map(x => [x.from, x.to]);
+  Array.from(document.querySelectorAll('#stbl span.sc')).forEach(s => {
+    if (s.dataset.eid !== String(m.eid)) return;
+    if (pairs.some(([a, b]) => s.dataset.dk >= a && s.dataset.dk <= b && (m.item === 'streak' || s.dataset.dk === a || s.dataset.dk === b))) flash(s);
+  });
+  flash(Array.from(document.querySelectorAll('[data-sr-mark]')).find(tr => tr.dataset.srMark === key));
+}
+function srCollectJudge_() {
+  const v = SR_PANEL.data, dr = SR_PANEL.draft;
+  return Object.keys(dr.judge).filter(k => (v.marks || []).some(m => m.key === k)).map(k => ({ key: k, decision: dr.judge[k].d, reason: dr.judge[k].r }));
+}
+// 操作のあとに残った通知を、画面から続けて送る（1回の呼び出しで送るのは20秒まで。最大10回）
+async function srDrainJobs_(jobIds) {
+  const ids = Array.from(new Set((jobIds || []).filter(Boolean)));
+  for (const id of ids) {
+    for (let i = 0; i < 10; i++) {
+      const r = await gasCall_('processNotifyQueue', { jobId: id });
+      if (!r || !r.ok || !r.notify) break;
+      if (r.notify.busy || !(r.notify.remaining > 0)) break;
+    }
+  }
+}
+async function srOnAction_(act, el) {
+  if (act === 'focusMark') return srFocusMark_(el.dataset.key);
+  if (SR_PANEL.busy) return;
+  if (act === 'reload') { SR_PANEL.msg = ''; return srLoadPanel_(srCurPid_()); }
+  const v = SR_PANEL.data;
+  if (!v) return;
+  const pid = v.periodId, base = v.version, lb = v.label || srPidLabel_(pid);
+  let call = null, okMsg = '';
+  switch (act) {
+    case 'claim': call = ['claimReviewOwner', { periodId: pid, baseVersion: base }]; okMsg = '作成責任者になりました。'; break;
+    case 'release':
+      if (!confirm(`${lb}の作成責任者から外れますか？`)) return;
+      call = ['releaseReviewOwner', { periodId: pid, baseVersion: base }]; okMsg = '作成責任者から外れました。'; break;
+    case 'changeOwner': {
+      const sel = document.getElementById('sr-owner-to'), to = sel ? sel.value : '';
+      if (!to) { alert('変更先の管理者・マスターを選んでください。'); return; }
+      const name = sel.options[sel.selectedIndex].textContent;
+      if (!confirm(`${lb}の作成責任者を「${name}」に変えますか？`)) return;
+      call = ['changeReviewOwner', { periodId: pid, baseVersion: base, toId: to }]; okMsg = '作成責任者を変えました。'; break;
+    }
+    case 'request':
+      if (hasPendingSave_()) { alert('保存していない勤務の変更があります。保存が終わってから依頼してください（右上の表示が「保存済」になるまで待ってください）。'); return; }
+      if (!confirm(`${lb}のシフトのチェックを依頼しますか？\n依頼すると、ほかの管理者に通知します。依頼のあとに勤務を変えると、依頼は無効になります。`)) return;
+      call = ['requestReview', { periodId: pid, baseVersion: base }]; okMsg = 'チェックを依頼しました。'; break;
+    case 'withdraw':
+      if (!confirm(`${lb}のチェックの依頼を取り下げますか？`)) return;
+      call = ['withdrawReview', { periodId: pid, baseVersion: base }]; okMsg = '依頼を取り下げました。'; break;
+    case 'saveJudge': {
+      const items = srCollectJudge_();
+      if (!items.length) { alert('変えた判断がありません。'); return; }
+      const blank = items.filter(x => x.decision === 'ok' && !String(x.reason || '').replace(/[\s　]/g, '')).length;
+      if (blank && !confirm(`理由が空の「適切」が ${blank}件あります。理由が空の「適切」は未判定として数えます。このまま保存しますか？`)) return;
+      call = ['saveReviewJudgements', { periodId: pid, requestSeq: v.requestSeq, items }]; okMsg = '判断を保存しました。'; break;
+    }
+    case 'publish':
+      if (!confirm(`${lb}のシフトを公開しますか？\n公開すると、従業員全員に LINE WORKS で通知します。`)) return;
+      call = ['publishReview', { periodId: pid, baseVersion: base }]; okMsg = '公開しました。'; break;
+    case 'return': {
+      const c = SR_PANEL.draft.comment || '';
+      if (!c.replace(/[\s　]/g, '')) { alert('差し戻すときはコメントを入れてください。'); return; }
+      if (!confirm(`${lb}のシフトを差し戻しますか？\n作成責任者にコメントを通知し、作成中に戻ります。`)) return;
+      call = ['returnReview', { periodId: pid, baseVersion: base, comment: c }]; okMsg = '差し戻しました。'; break;
+    }
+    case 'planned': {
+      const d = SR_PANEL.draft.planned != null ? SR_PANEL.draft.planned : (v.plannedDate || '');
+      call = ['setReviewPlannedDate', { periodId: pid, plannedDate: d }]; okMsg = d ? '公開予定日を保存しました。' : '公開予定日を消しました。'; break;
+    }
+    case 'resend':
+      if (!confirm('未送信・送信失敗の人だけに送ります（送信成功・結果不明・個別に連絡が必要な人には送りません）。送りますか？')) return;
+      call = ['resendNotify', { jobId: el.dataset.job }]; okMsg = '送り直しました。'; break;
+    case 'resolve': {
+      const res = el.dataset.res;
+      const lab = { confirmed: '届いていた（送信済み）と記録する', requeue: 'もう一度送る', manual: '個別に連絡した、と記録する' }[res];
+      if (!lab) return;
+      if (!confirm(`${el.dataset.name || 'この宛先'}の通知を「${lab}」にしますか？` + (res === 'requeue' ? '\n（結果不明の人は、届いている場合に二重に届きます）' : ''))) return;
+      call = ['resolveNotify', { rowId: el.dataset.row, resolution: res }]; okMsg = '記録しました。'; break;
+    }
+    default: return;
+  }
+  SR_PANEL.busy = true; SR_PANEL.msg = '';
+  srPaintPanel_();
+  let r = null;
+  try {
+    r = await gasCall_(call[0], call[1]);
+    if (!r) alert('通信できませんでした。少し待ってから「最新にする」を押して、どうなったか確かめてください。');
+    else if (!r.ok) alert(r.message || ('できませんでした（' + (r.error || '理由不明') + '）'));
+    else {
+      SR_PANEL.msg = okMsg;
+      if (act === 'saveJudge') { SR_PANEL.draft.judge = {}; if (r.readiness && r.readiness.message) SR_PANEL.msg += r.readiness.message; }
+      if (act === 'return') SR_PANEL.draft.comment = '';
+      if (act === 'planned') SR_PANEL.draft.planned = null;
+      if (act === 'request' && typeof r.marks === 'number') SR_PANEL.msg += `（印 ${r.marks}件）ほかの管理者に通知しました。`;
+      if (act === 'publish') SR_PANEL.msg += '従業員への通知の状況は下の「通知の状況」で確かめてください。';
+      if (act === 'resend' && r.notify) SR_PANEL.msg = `送り直しました（${Number(r.notify.done) || 0}人に送りました。結果は下の「通知の状況」で確かめてください）。`;
+    }
+    // 操作で作った通知の残りを続けて送る
+    const jobs = (r && r.review && r.review.jobIds) || [];
+    const more = r && r.review && r.review.notify && r.review.notify.remaining > 0;
+    if (more) await srDrainJobs_(jobs);
+    if (r && r.ok && act === 'resend' && r.notify && r.notify.remaining > 0) await srDrainJobs_([el.dataset.job]);
+    if (r && r.ok && act === 'resolve' && el.dataset.res === 'requeue') await srDrainJobs_([r.jobId || el.dataset.job]);
+  } finally {
+    SR_PANEL.busy = false;
+  }
+  await srLoadPanel_(pid);
+}
+
+// ── 勤務を書く処理の応答（保存・承認・取消・振替）で、依頼が無効になったとき ──────────
+function srAfterBusinessWrite_(rv) {
+  const inv = (rv && rv.invalidated) || [];
+  const jobs = (rv && rv.jobIds) || [];
+  if (inv.length && isA) {
+    inv.forEach(x => { if (REVIEW.periods && REVIEW.periods[x.periodId]) REVIEW.periods[x.periodId].state = 'draft'; });
+    setTimeout(() => alert('チェックの依頼が無効になり、作成中に戻りました。\n\n' + inv.map(x => '・' + x.label + '：' + x.message).join('\n')), 0);
+  }
+  if (!isA) return;
+  (async () => {
+    if (rv && rv.notify && rv.notify.remaining > 0) await srDrainJobs_(jobs);
+    if (SR_PANEL.pid && (inv.some(x => x.periodId === SR_PANEL.pid) || jobs.length)) srLoadPanel_(SR_PANEL.pid);
+    else if (inv.length) srRefreshAlerts_();
+  })();
+}
+
+// ── 依頼中の期の勤務を変える保存の前の確認（構想 4章）──────────────────
+//   direct：依頼中の期そのものの変更（保存すると必ず無効）／tail：前の期の末（15〜20日）の変更（判定に使う値が変わるときだけ無効）
+function srTouchedRequested_(patch) {
+  const out = { direct: [], tail: [], emp: false };
+  if (!REVIEW.active || !REVIEW.periods) return out;
+  const req = Object.keys(REVIEW.periods).filter(p => REVIEW.periods[p] && REVIEW.periods[p].state === 'requested');
+  if (!req.length) return out;
+  const D = {}, T = {};
+  const onDate = k => {
+    const p = srPidOfDate_(k);
+    if (!p) return;
+    if (req.indexOf(p) >= 0) D[p] = true;
+    const d = Number(String(k).slice(8, 10));
+    if (d >= 15 && d <= 20) { const n = srNextPid_(p, 1); if (req.indexOf(n) >= 0) T[n] = true; }
+  };
+  (patch.shifts || []).forEach(c => onDate(c[1]));
+  (patch.cal || []).forEach(c => { const p = srPidOfDate_(c[0]); if (p && req.indexOf(p) >= 0) D[p] = true; });
+  const em = patch.emps || {};
+  out.emp = !!((em.remove || []).length || (patch.links || []).length ||
+    (em.upsert || []).some(u => u.isNew || ['dept', 'etype', 'ptStart', 'ptEnd'].some(f => Object.prototype.hasOwnProperty.call(u.fields || {}, f))));
+  if (out.emp) req.forEach(p => { D[p] = true; });
+  out.direct = Object.keys(D).sort();
+  out.tail = Object.keys(T).filter(p => !D[p]).sort();
+  return out;
+}
+function srSaveConfirmText_(hit) {
+  const lines = [];
+  if (hit.direct.length) lines.push(`依頼中です（${hit.direct.map(srPidLabel_).join('、')}）。保存すると依頼が無効になり、作成中に戻ります。`);
+  if (hit.tail.length) lines.push(`${hit.tail.map(srPidLabel_).join('、')}のチェックを依頼中です。前の期の末（15日〜20日）を変えています。連続勤務・勤務の間の判定に使う値が変わるときは、依頼が無効になり、作成中に戻ります。`);
+  lines.push('', '保存しますか？', '（キャンセルすると、依頼中の期にかかる変更を元に戻します）');
+  return lines.join('\n');
+}
+function srRevertForDecline_(patch, hit) {
+  const all = hit.direct.concat(hit.tail);
+  const touches = k => {
+    const p = srPidOfDate_(k);
+    if (!p) return false;
+    if (hit.direct.indexOf(p) >= 0) return true;
+    const d = Number(String(k).slice(8, 10));
+    return d >= 15 && d <= 20 && all.indexOf(srNextPid_(p, 1)) >= 0;
+  };
+  (patch.shifts || []).forEach(c => {
+    const eid = c[0], k = c[1];
+    if (!touches(k)) return;
+    const b = _base.shifts[eid] ? _base.shifts[eid][k] : undefined;
+    if (b === undefined) { if (SHIFTS[eid]) delete SHIFTS[eid][k]; }
+    else { if (!SHIFTS[eid]) SHIFTS[eid] = {}; SHIFTS[eid][k] = JSON.parse(JSON.stringify(b)); }
+  });
+  (patch.cal || []).forEach(c => {
+    const k = c[0], p = srPidOfDate_(k);
+    if (!p || hit.direct.indexOf(p) < 0) return;
+    if (_base.calSpecial[k] === undefined) delete CAL_SPECIAL[k]; else CAL_SPECIAL[k] = _base.calSpecial[k];
+  });
+  if (hit.emp) { EMPLOYEES.length = 0; _base.employees.forEach(e => EMPLOYEES.push(JSON.parse(JSON.stringify(e)))); }
+}
+function srPatchEmpty_(p) {
+  return !(p.shifts || []).length && !(p.cal || []).length && !((p.emps && p.emps.remove) || []).length && !((p.emps && p.emps.upsert) || []).length && !(p.links || []).length;
+}
+
 // ══ INIT ══
 restoreData();
 seedShifts();
@@ -3461,6 +4046,7 @@ let _initialLoading = false;
     try { name = decodeURIComponent(escape(name)); } catch(e) {}
     cUser = { id: c.sub, name: name, dept: c.dept || '' };
     isA   = (c.role === 'admin' || c.role === 'master');
+    cRole = String(c.role || '');
     // ログインユーザーをEMPLOYEESに仮登録（申請機能のため）
     if (!isA && !EMPLOYEES.find(x => x.id === c.sub)) {
       try { getEmpOrCurrent(c.sub); persistData(); } catch(e) {}
@@ -3701,11 +4287,32 @@ async function saveToSheet() {
   const token = AUTH_TOKEN, revision = _dataRevision;
   // 送る時点の状態と、基準からの変更分。シフト表・カレンダー・従業員・ID連携を1回の通信でまとめて保存する
   // （サーバーがロック内で一体として確定する。一部だけ保存された組合せを作らない）。
-  const sent = snapshot_();
+  let sent = snapshot_();
   const links = _pendingLinks.slice();
-  const patch = buildPatch_(_base, sent);
+  let patch = buildPatch_(_base, sent);
   patch.links = links;
   try {
+    // 公開前チェック：依頼中の期にかかる保存は、先に確かめる（保存すると依頼が無効になり、作成中に戻る）
+    const hit = srTouchedRequested_(patch);
+    if (hit.direct.length || hit.tail.length) {
+      if (!confirm(srSaveConfirmText_(hit))) {
+        if (links.length) {
+          // ID 連携は元に戻せないので保存を止める（入力は保持）
+          showSyncBadge('pending');
+          showUnsavedBanner_('依頼中の期があるため保存を止めました。依頼を取り下げてから保存してください');
+          return false;
+        }
+        srRevertForDecline_(patch, hit);
+        try { rSh(); rDB(); rEmp(); } catch (e) {}
+        sent = snapshot_();
+        patch = buildPatch_(_base, sent);
+        patch.links = links;
+        if (srPatchEmpty_(patch)) {
+          if (revision === _dataRevision) { _dirty = false; showSyncBadge('saved'); hideDataGate_(); }
+          return !_dirty;
+        }
+      }
+    }
     showSyncBadge('saving');
     // ★申請(vacReqs/otReqs/hReqs)はブロブ一括保存を廃止。
     //   申請は1件単位API(createRequest/decideRequest/…)でその都度サーバーへ保存される。
@@ -3798,6 +4405,8 @@ async function loadFromSheet() {
     if (!reqs) throw new Error('申請の取得に失敗しました');
     // 取得中に申請の書込みがあった一覧は古いので適用しない（書込み側で画面は更新済み）
     if (!reqs.stale) applyRequests_(reqs.requests);
+    // 公開前チェックの状態（一般・リーダーは見せ方、管理者は期ごとの状態）
+    srApplyLoadedReview_(result.review);
 
     // 読込開始後に編集・保存があった、または未保存の変更がある場合は、
     // 端末の変更を上書きしないようシフト表ブロブの適用を見送る（申請はサーバー権威なので上で反映済み）。
