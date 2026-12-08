@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-EBmaaQ8EIxHT3qDTpdfIO8IhqRKCVeeezF35N1xOK8w='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-wrtPAJAmxQDx6yIuR88edqgtNvLcCqSR780cEV6IDEk='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -563,6 +563,7 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
 .sr-det{margin-top:10px;font-size:12px}
 .sr-det summary{cursor:pointer;color:var(--tx2)}
 .sr-busy{font-size:11px;color:var(--a)}
+.sr-card .btn:disabled,.sr-card select:disabled,.sr-card input:disabled,.sr-card textarea:disabled{opacity:.45;cursor:not-allowed}
 .sr-hl{outline:3px solid #e8a020 !important;outline-offset:-2px}
 </style>
 </head>
@@ -3679,7 +3680,7 @@ function srMarksHtml_(v, dr, dis) {
   h += '</tbody></table></div>';
   if (canJudge) {
     const n = Object.keys(dr.judge).length;
-    h += `<div class="sr-row"><button type="button" class="btn pri sm" data-sr-action="saveJudge"${dis}>判断を保存</button><span class="sr-muted" id="sr-unsaved">${n ? '保存していない判断が ' + n + '件あります（保存するまで公開の条件に数えません）' : ''}</span></div>`;
+    h += `<div class="sr-row"><button type="button" class="btn pri sm" data-sr-action="saveJudge"${dis}>判断を保存</button><span class="sr-muted" id="sr-unsaved">${n && !SR_PANEL.busy && !SR_PANEL.loading ? '保存していない判断が ' + n + '件あります（保存するまで公開の条件に数えません）' : ''}</span></div>`;
   }
   return h;
 }
@@ -3695,7 +3696,7 @@ function srPublishBoxHtml_(v, dr, dis) {
   } else {
     h += '<div class="al aok">✓ すべての印に判断があり、要修正はありません。公開できます。</div>';
   }
-  h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="publish"${v.canPublish && !SR_PANEL.busy ? '' : ' disabled'}>✅ 公開する</button><span class="sr-muted">公開すると、従業員全員に LINE WORKS で通知します。</span></div>`;
+  h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="publish"${v.canPublish && !SR_PANEL.busy && !SR_PANEL.loading ? '' : ' disabled'}>✅ 公開する</button><span class="sr-muted">公開すると、従業員全員に LINE WORKS で通知します。</span></div>`;
   h += `<div class="sr-row"><textarea class="fi sr-comment" id="sr-return-comment" maxlength="500" rows="2" placeholder="差し戻しのコメント（必須）：直してほしいところ" data-sr-draft="comment"${dis}>${escapeHtml(dr.comment || '')}</textarea><button type="button" class="btn danger sm" data-sr-action="return"${dis}>↩ 差し戻す</button></div>`;
   return h;
 }
@@ -3754,14 +3755,14 @@ function srPaintPanel_() {
   const pid = srCurPid_();
   if (!isA || !srReviewOn_(pid)) { el.innerHTML = ''; return; }
   const P = SR_PANEL, v = P.data;
-  const head = badge => `<div class="sr-head"><span class="stl" style="margin:0">🔎 公開前チェック　${escapeHtml(srPidLabel_(pid))}</span>${badge || ''}<span style="flex:1"></span>${P.busy ? '<span class="sr-busy">送信中…</span>' : ''}<button type="button" class="btn sm" data-sr-action="reload"${P.busy ? ' disabled' : ''}>🔄 最新にする</button></div>`;
+  const head = badge => `<div class="sr-head"><span class="stl" style="margin:0">🔎 公開前チェック　${escapeHtml(srPidLabel_(pid))}</span>${badge || ''}<span style="flex:1"></span>${P.busy ? '<span class="sr-busy">送信中…</span>' : (P.loading ? '<span class="sr-busy">読み込み中…</span>' : '')}<button type="button" class="btn sm" data-sr-action="reload"${P.busy ? ' disabled' : ''}>🔄 最新にする</button></div>`;
   if (!v) {
     el.innerHTML = `<div class="card sr-card">${head('')}` + (P.loading ? '<div class="sr-muted">読み込み中…</div>' : `<div class="al ar">${escapeHtml(P.error || '読み込めませんでした。')}</div>`) + '</div>';
     return;
   }
   // 入力中の判断・コメントは、同じ期・同じ依頼の間だけ残す
   if (P.draft.pid !== v.periodId || P.draft.seq !== v.requestSeq) P.draft = { pid: v.periodId, seq: v.requestSeq, judge: {}, comment: '', planned: null };
-  const dr = P.draft, st = v.state, dis = P.busy ? ' disabled' : '';
+  const dr = P.draft, st = v.state, dis = (P.busy || P.loading) ? ' disabled' : '';
   let h = `<div class="card sr-card" data-sr-state="${escapeAttr(st)}">${head(`<span class="badge ${SR_STATE_CLS_[st] || 'bg-gray'}" id="sr-state">${escapeHtml(SR_STATE_TEXT_[st] || st)}</span>`)}`;
   if (P.msg) h += `<div class="al aok" id="sr-msg">${escapeHtml(P.msg)}</div>`;
   // 作成責任者
@@ -3864,6 +3865,7 @@ async function srOnAction_(act, el) {
   if (act === 'focusMark') return srFocusMark_(el.dataset.key);
   if (SR_PANEL.busy) return;
   if (act === 'reload') { SR_PANEL.msg = ''; return srLoadPanel_(srCurPid_()); }
+  if (SR_PANEL.loading) return;
   const v = SR_PANEL.data;
   if (!v) return;
   const pid = v.periodId, base = v.version, lb = v.label || srPidLabel_(pid);
@@ -3921,14 +3923,14 @@ async function srOnAction_(act, el) {
   }
   SR_PANEL.busy = true; SR_PANEL.msg = '';
   srPaintPanel_();
-  let r = null;
+  let r = null, clearJudge = false;
   try {
     r = await gasCall_(call[0], call[1]);
     if (!r) alert('通信できませんでした。少し待ってから「最新にする」を押して、どうなったか確かめてください。');
     else if (!r.ok) alert(r.message || ('できませんでした（' + (r.error || '理由不明') + '）'));
     else {
       SR_PANEL.msg = okMsg;
-      if (act === 'saveJudge') { SR_PANEL.draft.judge = {}; if (r.readiness && r.readiness.message) SR_PANEL.msg += r.readiness.message; }
+      if (act === 'saveJudge') { clearJudge = true; if (r.readiness && r.readiness.message) SR_PANEL.msg += r.readiness.message; }
       if (act === 'return') SR_PANEL.draft.comment = '';
       if (act === 'planned') SR_PANEL.draft.planned = null;
       if (act === 'request' && typeof r.marks === 'number') SR_PANEL.msg += `（印 ${r.marks}件）ほかの管理者に通知しました。`;
@@ -3945,6 +3947,7 @@ async function srOnAction_(act, el) {
     SR_PANEL.busy = false;
   }
   await srLoadPanel_(pid);
+  if (clearJudge) { SR_PANEL.draft.judge = {}; srPaintPanel_(); }
 }
 
 // ── 勤務を書く処理の応答（保存・承認・取消・振替）で、依頼が無効になったとき ──────────
@@ -3952,6 +3955,7 @@ function srAfterBusinessWrite_(rv) {
   const inv = (rv && rv.invalidated) || [];
   const jobs = (rv && rv.jobIds) || [];
   if (inv.length && isA) {
+    SR_PANEL.msg = '';
     inv.forEach(x => { if (REVIEW.periods && REVIEW.periods[x.periodId]) REVIEW.periods[x.periodId].state = 'draft'; });
     setTimeout(() => alert('チェックの依頼が無効になり、作成中に戻りました。\n\n' + inv.map(x => '・' + x.label + '：' + x.message).join('\n')), 0);
   }
