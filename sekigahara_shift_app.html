@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-6m8IHhItkTx36ASEI8awpy6H4hrq8E/njhjU/VKgh7E='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-Atk+jZfydUD8Om7ONXuXxIAQAVAGwMW6lPCOxDKF4Mc='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -592,6 +592,11 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
 .sh-tools .btn[disabled]{opacity:.45;cursor:default}
 .sh-tools-msg{font-size:11px;color:var(--tx2)}
 .sh-tools-msg.warn{color:var(--r);font-weight:600}
+#sh-tools-msg{color:var(--b);font-weight:600}#sh-tools-msg.warn{color:var(--r)}   /* 結果の文言は説明（灰色）と見分けられるように */
+/* 2026-12-15：コピー・貼り付け・元に戻すの結果を、表をどこまで動かしていても見えるように画面の下に数秒出す */
+.sh-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9000;max-width:min(92vw,640px);padding:10px 16px;border-radius:8px;background:#1f2d3d;color:#fff;font-size:13px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s}
+.sh-toast.on{opacity:1;visibility:visible}
+.sh-toast.warn{background:#9b1c1c}
 .ro-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:#eef4ff;border:1px solid rgba(22,85,176,.3);border-radius:var(--rads);padding:6px 10px;margin-bottom:8px;font-size:11px}
 .ro-ctl{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle}
 .ro-ctl button{font-size:10px;line-height:1;padding:2px 4px;border:1px solid var(--bd2);border-radius:4px;background:var(--sf);cursor:pointer}
@@ -706,6 +711,7 @@ tr.ro-over td{box-shadow:inset 0 2px 0 var(--b)}
         <button class="btn sm" data-csp-click="h23" data-csp-source-click="clearSel()">選択解除</button>
       </div>
       <div class="sh-tools hid" id="sh-tools"></div>
+      <div class="sh-toast" id="sh-toast" role="status" aria-live="polite"></div>
       <div class="leg">
         <div class="li"><div class="ld sA"></div>A勤</div><div class="li"><div class="ld sB"></div>B勤</div>
         <div class="li"><div class="ld sC"></div>C勤</div><div class="li"><div class="ld sD"></div>D勤</div>
@@ -1590,7 +1596,7 @@ let curD='all',curPD='all',curOD='all',curED='all';
 let foc={eid:null,dk:null};
 let selCells=new Set();
 // 2026-12-15：元に戻す・やり直す・コピー・Shift＋矢印の起点・人の並べ替え（この画面の中だけ。保存しない）
-let undoStack_=[],redoStack_=[],clip_=null,selAnchor_=null,_shToolsMsgTimer=null;
+let undoStack_=[],redoStack_=[],clip_=null,selAnchor_=null,_shToolsMsgTimer=null,_shToastTimer=null;
 let reorder_=null,roDragId_=null;
 let edEid=null,edDK=null,dragSrc=null,editingEmpId=null;
 let calY=TODAY.getFullYear(),calM=TODAY.getMonth();
@@ -1681,6 +1687,7 @@ function doLogout(){
   cUser=null;isA=false;
   try { srResetReview_(); } catch(e) {}
   undoStack_=[];redoStack_=[];clip_=null;selAnchor_=null;reorder_=null;   // 2026-12-15：元に戻す・コピー・並べ替えも残さない
+  shToast_('');
   // セッション・トークンを破棄（次回はポータルからの入場が必要）
   try { pageMemoryStorage.removeItem(LS_USER); } catch(e) {}
   try { sessionStorage.removeItem(AUTH_TOKEN_KEY); } catch(e) {}
@@ -1735,6 +1742,7 @@ function launch(){
 
 }
 function sp(pg,el){
+  if(pg!=='sh')shToast_('');   // 2026-12-15：ほかのページへ移ったら、シフト表のお知らせは消す
   document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
   document.querySelectorAll('.nt').forEach(t=>t.classList.remove('on'));
   document.getElementById('pg-'+pg).classList.add('on');
@@ -2458,11 +2466,21 @@ function pasteCells_(){
   shToolsMsg_(msg,!!(skipped||outside));
 }
 function shToolsMsg_(text,warn){
+  // 表の上の帯（12秒）と、画面の下のお知らせ（5秒・注意は8秒）の両方に出す。
+  //   帯は rShTools_ で作り直されることがあるので、消すときはその時点の欄を id で探す
   const el=document.getElementById('sh-tools-msg');
-  if(!el)return;
-  el.textContent=text||'';el.classList.toggle('warn',!!warn);
+  if(el){el.textContent=text||'';el.classList.toggle('warn',!!warn);}
   if(_shToolsMsgTimer)clearTimeout(_shToolsMsgTimer);
-  if(text)_shToolsMsgTimer=setTimeout(()=>{el.textContent='';el.classList.remove('warn');},12000);
+  _shToolsMsgTimer=text?setTimeout(()=>{const m=document.getElementById('sh-tools-msg');if(m){m.textContent='';m.classList.remove('warn');}_shToolsMsgTimer=null;},12000):null;
+  shToast_(text,warn);
+}
+function shToast_(text,warn){
+  const t=document.getElementById('sh-toast');
+  if(!t)return;
+  if(_shToastTimer){clearTimeout(_shToastTimer);_shToastTimer=null;}
+  if(!text){t.classList.remove('on','warn');return;}
+  t.textContent=text;t.classList.toggle('warn',!!warn);t.classList.add('on');
+  _shToastTimer=setTimeout(()=>{t.classList.remove('on');_shToastTimer=null;},warn?8000:5000);
 }
 // 道具の帯（管理者・マスターだけ）
 function rShTools_(){
