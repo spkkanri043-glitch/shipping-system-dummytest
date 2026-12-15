@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-0Rp+QzyBA4Uo+ZYbb3Ej+Ti5p5XbNDDQT4PI7Z8HEFw='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-LE2IRKq4+/Pelb/CKvqq6yuBmBaYzESMUifVr1kzpwU='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -4032,6 +4032,12 @@ function srRenderMyNotice_() {
     if (b) b.innerHTML = srMyNoticeHtml_(false);
   } catch (e) { console.warn('[notice] お知らせの表示に失敗', e); }
 }
+// 公開の説明の言葉（2026-12-15）：GAS が empNotify='portal' と返したときだけ。前の版の GAS（empNotify なし）・'lw' は今までどおり LINE WORKS
+function srPublishNoticeText_(v) {
+  return (v && v.empNotify === 'portal')
+    ? '公開すると、従業員にはポータルとシフトの画面でお知らせを出します（従業員に LINE WORKS は送りません）。本人が［確認しました］を押すと、展開できたことになります。'
+    : '公開すると、従業員全員に LINE WORKS で通知します。';
+}
 // 「シフト表で見る」「この期を表示する」：その期のシフト表を開く
 function srShowNoticePeriod_(pid) {
   if (!/^\d{4}-\d{2}$/.test(String(pid || ''))) return;
@@ -4290,7 +4296,7 @@ function srPublishBoxHtml_(v, dr, dis) {
     h += `<div class="al aok" id="sr-publish-ready"${ready ? '' : ' style="display:none"'}>${ready ? SR_READY_TEXT_ : ''}</div>`;
   }
   h += `<div class="al ar" id="sr-publish-block"${block ? '' : ' style="display:none"'}>${block ? '⚠ ' + escapeHtml(block) : ''}</div>`;
-  h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="publish"${ready ? '' : ' disabled'}>✅ 公開する${v.check ? '（最終承認）' : ''}</button><span class="sr-muted">公開すると、従業員全員に LINE WORKS で通知します。</span></div>`;
+  h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="publish"${ready ? '' : ' disabled'}>✅ 公開する${v.check ? '（最終承認）' : ''}</button><span class="sr-muted">${escapeHtml(srPublishNoticeText_(v))}</span></div>`;
   if (!v.check || v.check.canReturn) h += srReturnBoxHtml_(dr, dis);
   return h;
 }
@@ -4640,7 +4646,7 @@ async function srOnAction_(act, el) {
       // ④ 保存していない・保存中・保存に失敗した判断や勤務の変更があれば送らない（押したとき・確認のあと送る直前の2回）
       const b1 = srPublishBlock_();
       if (b1) { alert(b1); srRefreshPublishBtn_(); return; }
-      if (!confirm(`${lb}のシフトを${v.check ? '最終承認して' : ''}公開しますか？\n公開すると、従業員全員に LINE WORKS で通知します。`)) return;
+      if (!confirm(`${lb}のシフトを${v.check ? '最終承認して' : ''}公開しますか？\n` + srPublishNoticeText_(v))) return;
       const b2 = srPublishBlock_();
       if (b2) { alert(b2); srRefreshPublishBtn_(); return; }
       call = ['publishReview', { periodId: pid, baseVersion: base }]; okMsg = '公開しました。'; break;
@@ -4703,7 +4709,7 @@ async function srOnAction_(act, el) {
       if (act === 'return') SR_PANEL.draft.comment = '';
       if (act === 'planned') SR_PANEL.draft.planned = null;
       if (act === 'request' && typeof r.marks === 'number') SR_PANEL.msg += `（印 ${r.marks}件）ほかの管理者に通知しました。`;
-      if (act === 'publish') SR_PANEL.msg += '従業員への通知の状況は下の「通知の状況」で確かめてください。';
+      if (act === 'publish') SR_PANEL.msg += (v && v.empNotify === 'portal') ? '従業員の確認の状況は「従業員への展開」で確かめてください。' : '従業員への通知の状況は下の「通知の状況」で確かめてください。';
       if (act === 'completeCheck') {
         const k = Number(r.checks) || 0, need = (v.check && v.check.need) || 2;
         SR_PANEL.msg = k >= need ? `${k}人目の確認を記録しました。2人の確認が済みました。` + ((v.check && v.check.isMaster) ? 'あなたはマスターなので、このまま［公開する（最終承認）］で公開できます（ほかのマスターにも最終承認をお願いする通知を送りました）。' : 'マスターに最終承認をお願いする通知を送りました。')
