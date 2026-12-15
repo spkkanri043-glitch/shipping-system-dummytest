@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-Atk+jZfydUD8Om7ONXuXxIAQAVAGwMW6lPCOxDKF4Mc='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-0Rp+QzyBA4Uo+ZYbb3Ej+Ti5p5XbNDDQT4PI7Z8HEFw='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -597,6 +597,7 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
 .sh-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9000;max-width:min(92vw,640px);padding:10px 16px;border-radius:8px;background:#1f2d3d;color:#fff;font-size:13px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s}
 .sh-toast.on{opacity:1;visibility:visible}
 .sh-toast.warn{background:#9b1c1c}
+.my-notice .al{align-items:center;flex-wrap:wrap;font-size:12px}.my-notice .al .btn{margin-left:auto}
 .ro-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:#eef4ff;border:1px solid rgba(22,85,176,.3);border-radius:var(--rads);padding:6px 10px;margin-bottom:8px;font-size:11px}
 .ro-ctl{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle}
 .ro-ctl button{font-size:10px;line-height:1;padding:2px 4px;border:1px solid var(--bd2);border-radius:4px;background:var(--sf);cursor:pointer}
@@ -656,6 +657,7 @@ tr.ro-over td{box-shadow:inset 0 2px 0 var(--b)}
 
     <!-- DASHBOARD -->
     <div class="pg on" id="pg-db">
+      <div id="db-mynotice" class="my-notice"></div>
       <div class="mgrid" style="grid-template-columns:repeat(4,1fr)">
         <div class="mc"><div class="mv" id="m-w" style="color:var(--pr)">—</div><div class="ml">本日出勤</div></div>
         <div class="mc"><div class="mv" id="m-al" style="color:var(--r)">—</div><div class="ml" id="ml-al">有給アラート</div></div>
@@ -679,6 +681,7 @@ tr.ro-over td{box-shadow:inset 0 2px 0 var(--b)}
 
     <!-- SHIFT TABLE -->
     <div class="pg" id="pg-sh">
+      <div id="sh-mynotice" class="my-notice"></div>
       <div id="sh-notice"></div>
       <div id="sr-panel"></div>
       <div class="stbar">
@@ -1752,6 +1755,7 @@ function sp(pg,el){
 
 // ══ DASHBOARD ══
 function rDB(){
+  srRenderMyNotice_();   // 2026-12-15
   const td=TODAY;
   document.getElementById('tdt').textContent=`${td.getFullYear()}年${td.getMonth()+1}月${td.getDate()}日（${'日月火水木金土'[td.getDay()]}）`;
   const k=dkey(td.getFullYear(),td.getMonth(),td.getDate());
@@ -1877,6 +1881,7 @@ function shiftDeadlineAlertHtml_(){
   return `<div class="al ar">⚠ 期限の <strong>${escapeHtml(info.deadline)}</strong> を過ぎました。次のシフト（${escapeHtml(info.period)}）がまだ入っていません</div>`;
 }
 function rShNotice_(){
+  srRenderMyNotice_();   // 2026-12-15：本人へのお知らせ（公開・変更・調整中）
   const el=document.getElementById('sh-notice');
   if(!el)return;
   // 管理者・マスター：締め切り・通知のアラートと確認パネル／従業員（一般・リーダー）：告知の案内と、未公開の期の表示
@@ -3941,7 +3946,7 @@ const SR_READY_TEXT_ = '✓ すべての印に判断があり、要修正はあ�
 const SR_STATE_TEXT_ = { draft: '作成中', requested: '依頼中', published: '公開済み', shelved: '退避中' };
 const SR_STATE_CLS_ = { draft: 'bg-gray', requested: 'bg-a', published: 'bg-g', shelved: 'bg-p' };
 const SR_ITEM_TEXT_ = { night: '夜勤', holiday: '休みの日の出勤', hours: '勤務時間', streak: '連続勤務', rest: '勤務と勤務の間', ot: '計画残業' };
-const SR_HIST_TEXT_ = { owner_claim: '作成責任者になった', owner_release: '作成責任者から外れた', owner_change: '作成責任者を変えた',
+const SR_HIST_TEXT_ = { notice_changed: '変更のお知らせを作った', owner_claim: '作成責任者になった', owner_release: '作成責任者から外れた', owner_change: '作成責任者を変えた',
   request: 'チェックを依頼した', withdraw: '依頼を取り下げた', judge: '判断を保存した', return: '差し戻した', publish: '公開した',
   invalidate: '依頼が無効になった', planned_date: '公開予定日', adjusting_notice: '調整中の通知を作った',
   notify_confirmed: '通知：届いていたと確認', notify_requeue: '通知：送り直す', notify_manual: '通知：個別に連絡した',
@@ -3994,6 +3999,76 @@ function srStaffView_(pid) {
   if ((REVIEW.ownOnly || []).indexOf(pid) >= 0) return REVIEW.linked ? 'own' : 'nolink';
   return 'none';
 }
+// ── 本人へのお知らせ（2026-12-15 安田さん：LINE WORKS を持っていない人もいるので、ポータルとシフトの画面で知らせる）──
+//   GAS の loadShiftData が返す review.notices（公開・公開後の変更）と review.adjusting（調整中）を出す。
+//   ［確認しました］は、シフト表でその期を表示しているときだけ押せる。読み込んだ時刻（SR_SEEN_AT_）を送り、
+//   GAS がそのあとに変わっていないかを照合する（変わっていたら最新を読み込んで、もう一度押してもらう）。
+let SR_SEEN_AT_ = '', SR_ACK_BUSY_ = false;
+function srMyList_(k) {
+  const a = REVIEW && REVIEW.active && Array.isArray(REVIEW[k]) ? REVIEW[k] : [];
+  return a.filter(n => n && typeof n === 'object' && /^\d{4}-\d{2}$/.test(String(n.periodId || '')));
+}
+function srMyNoticeHtml_(onSh) {
+  let h = '';
+  srMyList_('notices').forEach(n => {
+    const pid = String(n.periodId), lb = escapeHtml(srPidLabel_(pid));
+    const what = n.kind === 'changed' ? `${lb}のシフトが更新されました${n.at ? '（' + escapeHtml(srTs_(n.at)) + '）' : ''}。` : `${lb}のシフトが公開されました。`;
+    let act;
+    if (onSh && srCurPid_() === pid) act = `<span>内容を見たら［確認しました］を押してください。</span><button type="button" class="btn pri sm" data-my-ack="${escapeAttr(pid)}"${SR_ACK_BUSY_ || !SR_SEEN_AT_ ? ' disabled' : ''}>✔ 確認しました</button>`;
+    else act = `<button type="button" class="btn sm" data-my-show="${escapeAttr(pid)}">${onSh ? 'この期を表示する' : 'シフト表で見る'}</button>`;
+    h += `<div class="al ai my-n" data-my-notice="${escapeAttr(pid)}">📢 <strong>${what}</strong>${act}</div>`;
+  });
+  srMyList_('adjusting').forEach(a => {
+    const lb = escapeHtml(srPidLabel_(String(a.periodId)));
+    const pl = /^\d{4}-\d{2}-\d{2}$/.test(String(a.plannedDate || '')) ? `（公開予定 ${escapeHtml(srMdShort_(a.plannedDate))}）` : '';
+    h += `<div class="al aw my-n" data-my-adjusting="${escapeAttr(String(a.periodId))}">🛠 <span>${lb}のシフトは調整中です${pl}。${a.started ? '公開されるまで、表にはあなたの分だけが「未確定」で出ます。' : '公開されたら、こことポータルでお知らせします。'}</span></div>`;
+  });
+  return h;
+}
+function srRenderMyNotice_() {
+  try {
+    const a = document.getElementById('sh-mynotice'), b = document.getElementById('db-mynotice');
+    if (a) a.innerHTML = srMyNoticeHtml_(true);
+    if (b) b.innerHTML = srMyNoticeHtml_(false);
+  } catch (e) { console.warn('[notice] お知らせの表示に失敗', e); }
+}
+// 「シフト表で見る」「この期を表示する」：その期のシフト表を開く
+function srShowNoticePeriod_(pid) {
+  if (!/^\d{4}-\d{2}$/.test(String(pid || ''))) return;
+  const y = Number(pid.slice(0, 4)), m = Number(pid.slice(5, 7)) - 1;
+  if (y !== cY || m !== cM) { cY = y; cM = m; shWin = shTodayWin(); foc = { eid: null, dk: null }; selCells.clear(); }
+  sp('sh', document.querySelector('.nt[data-csp-click="h3"]'));
+  rSh();
+}
+async function srAckMyNotice_(pid, btn) {
+  if (SR_ACK_BUSY_) return;
+  if (!SR_SEEN_AT_ || srCurPid_() !== pid) { shToast_('その期のシフトを表示してから押してください。', true); return; }
+  SR_ACK_BUSY_ = true;
+  if (btn) btn.disabled = true;
+  let r = null;
+  try { r = await gasCall_('ackShiftNotice', { periodId: pid, seenAt: SR_SEEN_AT_ }); }
+  finally { SR_ACK_BUSY_ = false; }
+  if (r && r.ok) {
+    if (REVIEW && Array.isArray(REVIEW.notices)) REVIEW.notices = REVIEW.notices.filter(n => !(n && String(n.periodId) === pid));
+    srRenderMyNotice_();
+    shToast_('確認しました。ありがとうございます。');
+    return;
+  }
+  if (r && r.error === 'changed_after_load') {
+    await manualSyncSheet();   // 最新を読み込む（お知らせ・読み込んだ時刻も新しくなる）
+    shToast_(r.message, true);
+    return;
+  }
+  srRenderMyNotice_();
+  shToast_((r && r.message) || '確認を記録できませんでした。通信を確かめて、もう一度押してください。', true);
+}
+document.addEventListener('click', ev => {
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-my-ack],[data-my-show]') : null;
+  if (!el) return;
+  ev.preventDefault();
+  if (el.dataset.myShow) srShowNoticePeriod_(el.dataset.myShow);
+  else srAckMyNotice_(el.dataset.myAck, el);
+});
 // loadShiftData の review を受け取る（形が違えば今までどおりの動きにする）
 function srApplyLoadedReview_(rv) {
   const ok = !!(rv && typeof rv === 'object' && rv.active === true && /^\d{4}-\d{2}$/.test(String(rv.from || '')));
@@ -4004,6 +4079,7 @@ function srApplyLoadedReview_(rv) {
   SR_PANEL.data = null; SR_PANEL.error = ''; SR_PANEL.pid = '';   // 確認パネルは次の描画で読み直す（入力中の判断は draft に残る）
 }
 function srResetReview_() {
+  SR_SEEN_AT_ = ''; SR_ACK_BUSY_ = false;   // 2026-12-15
   srPeriodDrafts_ = new Map();
   REVIEW = { active: false }; cRole = '';
   SR_PANEL.seq++; SR_PANEL.data = null; SR_PANEL.pid = ''; SR_PANEL.loading = false; SR_PANEL.busy = false; SR_PANEL.busyAct = ''; SR_PANEL.msg = ''; SR_PANEL.warn = ''; SR_PANEL.saveFailed = false;
@@ -4047,6 +4123,12 @@ function srAdminAlertsHtml_() {
       }
     }
   }
+  // 2026-12-15：従業員への展開が終わっていない期（公開済み・まだ終わっていない期だけ GAS が数を返す）
+  Object.keys(REVIEW.periods || {}).sort().forEach(p => {
+    const dp = (REVIEW.periods[p] || {}).deploy;
+    if (!dp || !dp.total || (!dp.waiting && !dp.contact)) return;
+    h += `<div class="al ai" data-deploy-alert="${escapeAttr(p)}">📢 ${escapeHtml(srPidLabel_(p))}：従業員の確認 ${Number(dp.done) || 0}/${Number(dp.total) || 0}人（確認待ち ${Number(dp.waiting) || 0}人${dp.contact ? '・個別に連絡が必要 ' + (Number(dp.contact) || 0) + '人' : ''}）。名前はシフト表でその期の確認パネルに出ます。</div>`;
+  });
   const ni = Number(REVIEW.notifyIssues) || 0;
   if (ni > 0) h += `<div class="al ar">📨 止まっている・個別に連絡が必要な通知が ${ni}件あります。シフト表の確認パネルの「通知の状況」で確かめてください。</div>`;
   return h;
@@ -4097,6 +4179,7 @@ async function srLoadPanel_(pid) {
   if (REVIEW.active) {
     REVIEW.periods = REVIEW.periods || {};
     REVIEW.periods[pid] = { state: v.state, ownerId: v.ownerId, version: v.version, requestSeq: v.requestSeq, plannedDate: v.plannedDate };
+    if (v.deploy) REVIEW.periods[pid].deploy = { total: v.deploy.total, done: (v.deploy.done || []).length, waiting: (v.deploy.waiting || []).length, contact: (v.deploy.contact || []).length };   // 2026-12-15
     if (v.check) {   // 2026-12-15
       REVIEW.periods[pid].checks = v.state === 'requested' ? (v.check.done || []).map(c => c.by) : [];
       REVIEW.periods[pid].checkingBy = v.check.checking ? v.check.checking.by : '';
@@ -4268,11 +4351,23 @@ function srCheckBoxHtml_(v, dr, dis) {
   if (n >= need && c.isMaster) h += srPublishBoxHtml_(v, dr, dis);
   return h;
 }
+// 従業員への展開（公開済みの期・2026-12-15）：本人が［確認しました］を押したか。押せない人は個別に連絡して記録する
+function srDeployHtml_(d, mode) {
+  if (!d || !d.total) return '';
+  const names = list => (list || []).map(x => escapeHtml(x.name || x.eid)).join('、');
+  const done = (d.done || []).length, wait = (d.waiting || []).length, con = (d.contact || []).length, all = !wait && !con;
+  let h = `<div id="sr-deploy-box"><div class="sr-sub">${mode === 'lw' ? '従業員への公開の通知' : '従業員への展開（ポータル・シフトの画面で本人が［確認しました］）'}</div>`;
+  h += `<div class="al ${all ? 'aok' : 'aw'}" id="sr-deploy">${all ? '✓ 全員に展開できました。' : '📢 展開の途中です。'}確認済み ${done}/${d.total}人・確認待ち ${wait}人・個別に連絡が必要 ${con}人</div>`;
+  if (wait) h += `<div class="sr-muted" id="sr-deploy-waiting">確認待ち：${names(d.waiting)}</div>`;
+  if (con) h += `<div class="sr-muted" id="sr-deploy-contact">個別に連絡が必要（ポータルに入れない人）：${names(d.contact)}。伝えたら、下の「通知の状況」で「個別に連絡した」を押してください。</div>`;
+  if (done) h += `<details class="sr-det"><summary>確認済みの人（${done}人）</summary><div class="sr-muted" id="sr-deploy-done">${names(d.done)}</div></details>`;
+  return h + '</div>';
+}
 // 通知の状況（宛先ごと）。送信成功は「送信成功（試験：送らない設定）」と「届いていたと確認」を含めて数える
 const SR_N_GROUP_ = [['送信成功', ['sent', 'dry', 'confirmed']], ['送信失敗', ['failed']], ['未送信', ['queued']], ['送信中', ['sending']],
   ['結果不明', ['unknown']], ['個別に連絡が必要', ['unlinked', 'nolw']], ['個別に連絡済み', ['manual']], ['取りやめ', ['cancelled']],
-  ['未処理（公開の確定待ち）', ['held']]];
-const SR_N_CLS_ = { sent: 'bg-g', dry: 'bg-g', confirmed: 'bg-g', manual: 'bg-b', failed: 'bg-r', unknown: 'bg-r', unlinked: 'bg-r', nolw: 'bg-r', queued: 'bg-a', sending: 'bg-a', cancelled: 'bg-gray', held: 'bg-r' };
+  ['未処理（公開の確定待ち）', ['held']], ['ポータルで確認待ち', ['portal']], ['本人が確認済み', ['acked']]];
+const SR_N_CLS_ = { sent: 'bg-g', dry: 'bg-g', confirmed: 'bg-g', manual: 'bg-b', failed: 'bg-r', unknown: 'bg-r', unlinked: 'bg-r', nolw: 'bg-r', queued: 'bg-a', sending: 'bg-a', cancelled: 'bg-gray', held: 'bg-r', portal: 'bg-a', acked: 'bg-g' };
 function srNotifyHtml_(v, dis) {
   const jobs = ((v.notify && v.notify.jobs) || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   if (!jobs.length) return '';
@@ -4291,7 +4386,7 @@ function srNotifyHtml_(v, dis) {
       const da = `data-row="${escapeAttr(r.id)}" data-job="${escapeAttr(j.jobId)}" data-name="${escapeAttr(r.name || '')}"`;
       let b = '';
       if (r.status === 'unknown') b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="confirmed" ${da}${dis}>届いていた</button><button type="button" class="btn sm" data-sr-action="resolve" data-res="requeue" ${da}${dis}>送り直す</button>`;
-      if (['unknown', 'failed', 'unlinked', 'nolw', 'queued'].indexOf(r.status) >= 0) b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="manual" ${da}${dis}>個別に連絡した</button>`;
+      if (['unknown', 'failed', 'unlinked', 'nolw', 'queued', 'portal'].indexOf(r.status) >= 0) b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="manual" ${da}${dis}>個別に連絡した</button>`;
       return `<tr data-sr-status="${escapeAttr(r.status)}"><td>${escapeHtml(r.name || r.eid)}</td><td><span class="badge ${SR_N_CLS_[r.status] || 'bg-gray'}">${escapeHtml(r.label || r.status)}</span></td><td>${escapeHtml(srTs_(r.lastAt))}${r.lastByName ? '・' + escapeHtml(r.lastByName) : ''}</td><td>${escapeHtml(r.note || '')}</td><td class="sr-btns">${b}</td></tr>`;
     };
     const thead = '<thead><tr><th>宛先</th><th>状態</th><th>最後の操作</th><th>メモ</th><th></th></tr></thead>';
@@ -4355,6 +4450,7 @@ function srPaintPanel_() {
   if (st === 'draft' && v.invalidReason) h += `<div class="al ar" id="sr-invalid">⚠ ${escapeHtml(v.invalidReason)}</div>`;
   if (st === 'draft' && v.returnComment) h += `<div class="al aw" id="sr-returned">↩ 差し戻されました。コメント：${escapeHtml(v.returnComment)}</div>`;
   if (st === 'published') h += `<div class="al aok">✓ 公開済みです（${escapeHtml(srTs_(v.publishedAt))}・${escapeHtml(v.publishedByName || '')}）。公開したあとの変更は再チェックしません。</div>`;
+  if (st === 'published' && v.deploy) h += srDeployHtml_(v.deploy, v.empNotify);   // 2026-12-15
   if (st === 'published' && v.publishIssue) h += `<div class="al ar" id="sr-publish-issue">⚠ ${escapeHtml(v.publishIssue.message)}</div><div class="sr-row"><button type="button" class="btn pri" data-sr-action="completePublish"${dis}>📨 不足している通知を補う</button></div>`;
   if (st === 'requested' && v.isOwner && v.publishPending) h += `<div class="al ar" id="sr-publish-pending">⚠ ${escapeHtml(v.publishPending.message)}</div>`;
   if (st === 'requested' && v.isOwner && v.marksIssue) h += `<div class="al ar" id="sr-marks-issue">⚠ ${escapeHtml(v.marksIssue.message)}${escapeHtml(v.marksIssue.steps || '')}</div>`;
@@ -5126,6 +5222,7 @@ async function loadFromSheet() {
     persistData();
     _loadFailed = false;
     SHIFT_DATA_READY = true;
+    SR_SEEN_AT_ = (REVIEW && REVIEW.active && typeof REVIEW.loadedAt === 'string') ? REVIEW.loadedAt : '';   // 2026-12-15：［確認しました］で送る
     showSyncBadge('loaded');
     addSyncLogEntry('読込', true);
     pushLogToGas('読込', true);

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-Da/fOqAv+xPH3tHiULLa7xtiePtE0gNl8nX7rgXGE2E=' 'sha256-qtw8js+Q7R9ew1rPmAabiQjupMBnWFXkWVLGz9VT/Bo='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://docs.google.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-Da/fOqAv+xPH3tHiULLa7xtiePtE0gNl8nX7rgXGE2E=' 'sha256-DSJLxeIaLcAkWnsgbBDYYuW7Cm6g3GmK56HkLRtA24U='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://docs.google.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { doLogin()
@@ -142,6 +142,11 @@ img, video { max-width: 100% !important; }
 html { height: 100%; -webkit-text-size-adjust: 100%; overflow-x: hidden; }
 body { font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif; background: var(--bg); color: var(--tx); font-size: 14px; min-height: 100%; width: 100%; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 .hid { display: none !important; }
+/* ★2026-12-15 シフトのお知らせ */
+.shift-notice { background: #eef4ff; border: 1px solid rgba(22,85,176,.25); border-radius: 12px; padding: 12px 14px; margin: 0 0 16px; color: #1a3a6b; font-size: 13px; line-height: 1.6; }
+.shift-notice-row { margin-bottom: 6px; }
+.shift-notice-row.adj { color: #7a5200; }
+.shift-notice-btn { margin-top: 4px; padding: 8px 14px; border: none; border-radius: 8px; background: #1655b0; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
 .screen { display: none; width: 100%; }
 .screen.on { display: block; }
 #s-login { min-height: 100vh; width: 100%; background: linear-gradient(150deg, #071828 0%, #1a3a5c 55%, #071828 100%); display: none; align-items: center; justify-content: center; padding: 20px 16px; }
@@ -321,6 +326,7 @@ select.fi { cursor: pointer; }
   <div class="content">
     <div class="page on" id="page-dashboard">
       <div class="greeting"><h2 id="greet-name">ようこそ</h2><p id="greet-date"></p></div>
+      <div id="dash-shift-notice" class="shift-notice hid" aria-live="polite"></div>
       <div class="stats-grid">
         <div class="stat-card blue"><div class="stat-ico">&#x1F465;</div><div class="stat-val" id="stat-emp">--</div><div class="stat-lbl">登録従業員数</div></div>
         <div class="stat-card gold"><div class="stat-ico">&#x1F4F1;</div><div class="stat-val">5</div><div class="stat-lbl">稼働中アプリ</div></div>
@@ -1070,10 +1076,12 @@ async function enterMain() {
   renderAppsList();
   loadEmployees();
   if (isMaster || isAdmin) loadLogs();
+  loadShiftNotice_();   // ★2026-12-15 シフトのお知らせ（待たない。失敗しても何も出さない）
 }
 
 async function doLogout() {
   clearBrowserBusinessData_();
+  clearShiftNotice_();   // ★2026-12-15
   try { await gasAuth('logout'); } catch(e) {}
   currentUser = null; allEmployees = [];
   clearToken();
@@ -1099,6 +1107,81 @@ function goPage(page) {
   if (page === 'apps') renderAppsList();
   if (page === 'dashboard') { renderDashApps(); updateKanamoriAdjustCard(); }
 }
+
+// ============================================================
+// ★2026-12-15 シフトのお知らせ（LINE WORKS を持っていない人もいるため、ログインしたあとポータルで知らせる）
+//  ・シフト表を使える人だけ。ポータル GAS に openApp でシフト用の入場券を出してもらい（記録は残らない）、
+//    シフト GAS の getMyShiftNotices で「本人の分だけ」読む（ほかの人の分は GAS が返さない）。
+//  ・読めなかったときは何も出さない（ログイン・ほかのアプリには影響させない。自動のやり直しもしない）。
+//  ・［確認しました］はシフト表の画面で押す（ここでは押せない。内容を見てから確認してもらうため）。
+//  ・SHIFT_NOTICE_GAS_URL は生成のときに差し替える（build_apps.py の SLOTS）。
+// ============================================================
+const SHIFT_NOTICE_GAS_URL = 'https://script.google.com/macros/s/AKfycbz8UNiW3JjKLBgIexrtYtglYRepaadxhq66mA3N4nCZFoCRdIrOuYgIWbAK2ugLnps7/exec';
+let shiftNoticeSeq_ = 0, shiftNoticeLoadedAt_ = 0;
+function clearShiftNotice_() {
+  shiftNoticeSeq_++; shiftNoticeLoadedAt_ = 0;
+  const box = document.getElementById('dash-shift-notice');
+  if (box) { box.innerHTML = ''; box.classList.add('hid'); }
+}
+function shiftNoticeMd_(s) {
+  s = String(s || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? Number(s.slice(5, 7)) + '/' + Number(s.slice(8, 10)) : '';
+}
+function shiftNoticeTime_(s) {
+  const d = new Date(String(s || ''));
+  if (!s || isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+async function loadShiftNotice_() {
+  const box = document.getElementById('dash-shift-notice');
+  if (!box || !currentUser) return;
+  if (!getAccessibleApps().some(a => a.id === 'shift')) { clearShiftNotice_(); return; }
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{1,200}\/exec$/.test(SHIFT_NOTICE_GAS_URL)) return;
+  const seq = ++shiftNoticeSeq_, portalToken = getToken();
+  shiftNoticeLoadedAt_ = Date.now();
+  let res = null;
+  try {
+    const t = await gasAuth('openApp', 'shift');
+    if (!t || t.ok !== true || typeof t.token !== 'string' || !t.token) return;
+    if (seq !== shiftNoticeSeq_ || getToken() !== portalToken) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const r = await fetch(SHIFT_NOTICE_GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'getMyShiftNotices', token: t.token }), credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
+      if (r.ok) res = await r.json();
+    } finally { clearTimeout(timer); }
+  } catch (e) { return; }
+  if (seq !== shiftNoticeSeq_ || !currentUser || getToken() !== portalToken) return;
+  if (!res || typeof res !== 'object' || res.ok !== true) return;
+  const okPid = p => /^\d{4}-\d{2}$/.test(String(p || ''));
+  const notices = res.active === true && Array.isArray(res.notices) ? res.notices.filter(n => n && okPid(n.periodId)) : [];
+  const adjusting = res.active === true && Array.isArray(res.adjusting) ? res.adjusting.filter(a => a && okPid(a.periodId)) : [];
+  if (!notices.length && !adjusting.length) { box.innerHTML = ''; box.classList.add('hid'); return; }
+  let h = '';
+  notices.forEach(n => {
+    const changed = n.kind === 'changed', at = changed ? shiftNoticeTime_(n.at) : '';
+    h += '<div class="shift-notice-row new">&#x1F4E2; <strong>' + esc(n.label || n.periodId) + 'のシフトが' + (changed ? '更新' : '公開') + 'されました' + (at ? '（' + esc(at) + '）' : '') + '。</strong>'
+      + 'シフト表を開いて内容を見たら、［確認しました］を押してください。</div>';
+  });
+  adjusting.forEach(a => {
+    const pl = shiftNoticeMd_(a.plannedDate);
+    h += '<div class="shift-notice-row adj">&#x1F6E0; ' + esc(a.label || a.periodId) + 'のシフトは調整中です' + (pl ? '（公開予定 ' + esc(pl) + '）' : '') + '。公開されたら、ここでお知らせします。</div>';
+  });
+  h += '<button type="button" class="shift-notice-btn" data-shift-notice-open="1">&#x1F4C5; シフト表を開く</button>';
+  box.innerHTML = h;
+  box.classList.remove('hid');
+}
+document.addEventListener('click', function (ev) {
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-shift-notice-open]') : null;
+  if (!el) return;
+  ev.preventDefault();
+  openApp('shift');
+});
+// シフト表で［確認しました］を押してポータルのタブに戻ったとき：前に読んでから1分以上たっていれば読み直す
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible' && currentUser && Date.now() - shiftNoticeLoadedAt_ > 60000) loadShiftNotice_();
+});
 
 async function refreshOnlineUsers() {
   try {
