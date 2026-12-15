@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-P6T2o86OoURKa2CO5XRhCxbCRV5i85hjHYmzy1mze4k='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-6m8IHhItkTx36ASEI8awpy6H4hrq8E/njhjU/VKgh7E='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -587,6 +587,20 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
 .sr-busy{font-size:11px;color:var(--a)}
 .sr-card .btn:disabled,.sr-card select:disabled,.sr-card input:disabled,.sr-card textarea:disabled{opacity:.45;cursor:not-allowed}
 .sr-hl{outline:3px solid #e8a020 !important;outline-offset:-2px}
+/* 2026-12-15：元に戻す・コピー・貼り付け・人の並べ替え */
+.sh-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:11px}
+.sh-tools .btn[disabled]{opacity:.45;cursor:default}
+.sh-tools-msg{font-size:11px;color:var(--tx2)}
+.sh-tools-msg.warn{color:var(--r);font-weight:600}
+.ro-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:#eef4ff;border:1px solid rgba(22,85,176,.3);border-radius:var(--rads);padding:6px 10px;margin-bottom:8px;font-size:11px}
+.ro-ctl{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle}
+.ro-ctl button{font-size:10px;line-height:1;padding:2px 4px;border:1px solid var(--bd2);border-radius:4px;background:var(--sf);cursor:pointer}
+.ro-ctl button[disabled]{opacity:.35;cursor:default}
+.ro-hd{cursor:grab;color:var(--tx2);padding:0 3px;user-select:none}
+tr.ro-over td{box-shadow:inset 0 2px 0 var(--b)}
+/* 並べ替え中は名前の列を広げて1行に（チームの列の固定は外す） */
+.stbl.ro td.fx{min-width:150px;white-space:nowrap}
+.stbl.ro th.fx2,.stbl.ro td.fx2{left:auto;position:static}
 </style>
 </head>
 <body class="app-loading">
@@ -691,6 +705,7 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
         <button class="btn pri sm" data-csp-click="h22" data-csp-source-click="applyBulk()">一括適用</button>
         <button class="btn sm" data-csp-click="h23" data-csp-source-click="clearSel()">選択解除</button>
       </div>
+      <div class="sh-tools hid" id="sh-tools"></div>
       <div class="leg">
         <div class="li"><div class="ld sA"></div>A勤</div><div class="li"><div class="ld sB"></div>B勤</div>
         <div class="li"><div class="ld sC"></div>C勤</div><div class="li"><div class="ld sD"></div>D勤</div>
@@ -708,7 +723,9 @@ table.t td input:focus,table.t td select:focus{border-color:var(--pr);outline:no
       <div class="kbh" id="kbh" style="display:none">
         <span><kbd class="kk">← ↑ ↓ →</kbd> 移動</span>
         <span><kbd class="kk">Enter</kbd>/<kbd class="kk">Space</kbd> 編集</span>
-        <span><kbd class="kk">Shift+クリック</kbd> 複数選択</span>
+        <span><kbd class="kk">Shift+クリック</kbd>/<kbd class="kk">Shift+矢印</kbd> 複数選択</span>
+        <span><kbd class="kk">Ctrl+C</kbd>/<kbd class="kk">Ctrl+V</kbd> コピー・貼り付け</span>
+        <span><kbd class="kk">Ctrl+Z</kbd>/<kbd class="kk">Ctrl+Y</kbd> 元に戻す・やり直す</span>
         <span><kbd class="kk">Esc</kbd> 解除</span>
         <span>ドラッグ: シフト入替</span>
       </div>
@@ -1572,6 +1589,9 @@ let cUser=null,isA=false,ltab='a';
 let curD='all',curPD='all',curOD='all',curED='all';
 let foc={eid:null,dk:null};
 let selCells=new Set();
+// 2026-12-15：元に戻す・やり直す・コピー・Shift＋矢印の起点・人の並べ替え（この画面の中だけ。保存しない）
+let undoStack_=[],redoStack_=[],clip_=null,selAnchor_=null,_shToolsMsgTimer=null;
+let reorder_=null,roDragId_=null;
 let edEid=null,edDK=null,dragSrc=null,editingEmpId=null;
 let calY=TODAY.getFullYear(),calM=TODAY.getMonth();
 
@@ -1660,6 +1680,7 @@ function doLogout(){
   notifyOffline();
   cUser=null;isA=false;
   try { srResetReview_(); } catch(e) {}
+  undoStack_=[];redoStack_=[];clip_=null;selAnchor_=null;reorder_=null;   // 2026-12-15：元に戻す・コピー・並べ替えも残さない
   // セッション・トークンを破棄（次回はポータルからの入場が必要）
   try { pageMemoryStorage.removeItem(LS_USER); } catch(e) {}
   try { sessionStorage.removeItem(AUTH_TOKEN_KEY); } catch(e) {}
@@ -1918,10 +1939,21 @@ document.addEventListener('click',event=>{
 });
 
 
+// 2026-12-15：並び順（order）の小さい順。order が無い人は後ろ（登録した順）。並べ替え中は作業中の順。
+//   全体の表示は部署ごと（DEPT_STRUCT の順）なので、矢印キー・貼り付けの順も表示と同じにする（部署の無い人は最後）
+function empRank_(e){
+  if(reorder_&&reorder_.lists[e.dept]){const i=reorder_.lists[e.dept].indexOf(e.id);if(i>=0)return i;}
+  return Number.isFinite(e.order)?e.order:Infinity;
+}
+function empsSorted_(list){
+  const pos=new Map(EMPLOYEES.map((e,i)=>[e,i]));
+  return list.slice().sort((a,b)=>{const x=empRank_(a),y=empRank_(b);return x!==y?(x<y?-1:1):(pos.get(a)-pos.get(b));});
+}
 function visEmps(){
-  let e=EMPLOYEES;
-  if(curD!=='all')e=e.filter(x=>x.dept===curD);
-  return e;
+  if(curD!=='all')return empsSorted_(EMPLOYEES.filter(x=>x.dept===curD));
+  const depts=Object.keys(DEPT_STRUCT),out=[];
+  depts.forEach(d=>out.push(...empsSorted_(EMPLOYEES.filter(x=>x.dept===d))));
+  return out.concat(empsSorted_(EMPLOYEES.filter(x=>!depts.includes(x.dept))));
 }
 function setD(d,el){curD=d;document.querySelectorAll('#dt .dtab').forEach(t=>t.classList.remove('on'));el.classList.add('on');selCells.clear();rSh();}
 function chM(dir){
@@ -1987,15 +2019,16 @@ function rSh(){
   }
   tb+='</tbody>';
   const tbl=document.getElementById('stbl');
-  tbl.classList.toggle('v2w',shView==='2w');tbl.classList.toggle('v1w',shView==='1w');
+  tbl.classList.toggle('v2w',shView==='2w');tbl.classList.toggle('v1w',shView==='1w');tbl.classList.toggle('ro',!!(reorder_&&isA));
   tbl.innerHTML=th+tb;
   updBulkBar();
+  rShTools_();
 }
 
 function buildRow(e,days,tdk,allDays){
   const isMe=cUser&&String(e.id)===String(cUser.id);
   let r=`<tr data-eid="${escapeAttr(e.id)}"${isMe?' style="background:#fffbea"':''}>
-    <td class="fx">${escapeHtml(e.name)}${isMe?' <span style="font-size:8px;color:var(--a)">▶</span>':''}</td>
+    <td class="fx">${reorder_&&isA?roCtlHtml_(e):''}${escapeHtml(e.name)}${isMe?' <span style="font-size:8px;color:var(--a)">▶</span>':''}</td>
     <td class="fx2">${escapeHtml(e.team)}</td>`;
   let vc=0,nc=0,otH=0;
   let prevM=-1;
@@ -2025,7 +2058,7 @@ function buildRow(e,days,tdk,allDays){
     // 月の変わり目にボーダー
     const bdrStyle=(m!==prevM&&prevM!==-1)?'border-left:2px solid var(--pr)':'';
     prevM=m;
-    const dndAttr=isA?`draggable="true" data-shift-drag="true"`:'' ;
+    const dndAttr=isA&&!reorder_?`draggable="true" data-shift-drag="true"`:'' ;
     const scStyle=(s.type==='P'||(isPT(emp)&&s.type!=='OFF'&&s.type!=='VAC'))?`style="font-size:${shView==='month'?8:shView==='2w'?11:13}px;min-width:50px;letter-spacing:-0.3px"`:'';
     r+=`<td class="${tdCls}" style="${bdrStyle}">
       <span class="${cls}" data-eid="${escapeAttr(e.id)}" data-dk="${escapeAttr(k)}"
@@ -2065,9 +2098,11 @@ function buildSum(emps,days,tdk){
 // ══ CELL CLICK ══
 function onCell(ev,eid,dk){
   if(!isA){return;} // 従業員は閲覧のみ（クリック不可）
+  if(reorder_){shToolsMsg_('並べ替え中です。［完了］か［やめる］を押してから勤務を直してください。',true);return;}
   if(ev.shiftKey){
     const k=eid+'|'+dk;
     if(selCells.has(k))selCells.delete(k);else selCells.add(k);
+    foc={eid,dk};selAnchor_={eid,dk};rFoc();   // 2026-12-15：Shift＋矢印・貼り付けの起点
     updBulkBar();
     const sp=Array.from(document.querySelectorAll('.sc[data-eid][data-dk]')).find(el => el.dataset.eid === eid && el.dataset.dk === dk);
     if(sp)sp.classList.toggle('sel',selCells.has(k));
@@ -2087,7 +2122,7 @@ function applyBulk(){
   const t=document.getElementById('bulk-type').value;
   if(!t){alert('シフトを選択してください');return;}
   const isOff=t==='OFF'||t==='VAC';
-  selCells.forEach(k=>{
+  recordEdit_('一括適用',[...selCells].map(k=>k.split('|')),()=>selCells.forEach(k=>{
     const[eid,dk]=k.split('|');
     if(!SHIFTS[eid])SHIFTS[eid]={};
     const emp=EMPLOYEES.find(x=>x.id===eid);
@@ -2097,7 +2132,7 @@ function applyBulk(){
     }else{
       SHIFTS[eid][dk]={type:t,ot:0};
     }
-  });
+  }));
   clearSel();rSh();rDB();rPL();rOT();
   persistData();
   scheduleSave(); // GASへ自動保存
@@ -2119,6 +2154,7 @@ function onDrop(ev,toEid,toDk){
   const{eid:fE,dk:fD,type,ot,start,end}=dragSrc;
   if(fE===toEid&&fD===toDk){dragSrc=null;return;}
   const toSh=(SHIFTS[toEid]||{})[toDk]||{type:'OFF',ot:0};
+  recordEdit_('入れ替え',[[fE,fD],[toEid,toDk]],()=>{
   if(!SHIFTS[fE])SHIFTS[fE]={};if(!SHIFTS[toEid])SHIFTS[toEid]={};
   // swap: fromのセルにtoの内容、toのセルにfromの内容
   SHIFTS[fE][fD]={type:toSh.type,ot:toSh.ot,start:toSh.start,end:toSh.end};
@@ -2126,6 +2162,7 @@ function onDrop(ev,toEid,toDk){
   if(start)newToShift.start=start;
   if(end)newToShift.end=end;
   SHIFTS[toEid][toDk]=newToShift;
+  });
   dragSrc=null;rSh();rDB();rOT();
   scheduleSave(); // 入れ替えを保存（以前は他の編集のついでにしか保存されなかった）
 }
@@ -2213,24 +2250,47 @@ function saveSh(){
       shiftData.ot=parseFloat(document.getElementById('mot').value)||0;
     }
   }
-  if(!SHIFTS[edEid])SHIFTS[edEid]={};
-  SHIFTS[edEid][edDK]=shiftData;
+  recordEdit_('シフト編集',[[edEid,edDK]],()=>{
+    if(!SHIFTS[edEid])SHIFTS[edEid]={};
+    SHIFTS[edEid][edDK]=shiftData;
+  });
   closeMod();rSh();rDB();rPL();rOT();
   persistData();
   scheduleSave(); // GASへ自動保存
 }
 
 // ══ KEYBOARD ══
+// 文字を入れる所（入力欄・選択・複数行・編集できる所）では、シフト表のキー操作をしない（2026-12-15：理由・メモでスペースが入らなかった不具合）
+function isTypingTarget_(t){
+  if(!t||!t.closest)return false;
+  return !!t.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
+}
 function setupKB(){
   document.addEventListener('keydown',ev=>{
     if(!document.getElementById('smod').classList.contains('hid')){if(ev.key==='Escape')closeMod();return;}
     if(!document.getElementById('emod').classList.contains('hid')){if(ev.key==='Escape')closeEmod();return;}
     if(!document.getElementById('pg-sh').classList.contains('on'))return;
     if(!isA)return; // 従業員はキーボード編集不可
+    if(isTypingTarget_(ev.target))return;   // 入力欄では文字を入れるだけ
+    if(ev.isComposing||ev.keyCode===229)return;   // 日本語の変換中
+    if(reorder_){if(ev.key==='Escape'){ev.preventDefault();roCancel_();}return;}   // 並べ替え中は勤務を変えない
+    const ctrl=ev.ctrlKey||ev.metaKey;
+    if(ctrl&&!ev.altKey){
+      const k=String(ev.key||'').toLowerCase();
+      if(k==='z'&&!ev.shiftKey){ev.preventDefault();undoRedo_('undo');return;}
+      if(k==='y'||(k==='z'&&ev.shiftKey)){ev.preventDefault();undoRedo_('redo');return;}
+      if(k==='c'&&!ev.shiftKey){if(hasTextSelection_())return;ev.preventDefault();copyCells_();return;}
+      if(k==='v'&&!ev.shiftKey){ev.preventDefault();pasteCells_();return;}
+      return;   // ほかの Ctrl の組み合わせはブラウザに任せる
+    }
+    if(ev.altKey)return;
+    if((ev.key==='Enter'||ev.key===' ')&&ev.target.closest&&ev.target.closest('button,a[href],[role="button"],summary'))return;   // ボタンは押す
+    const nav=['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','Enter',' ','Escape'];
+    if(!nav.includes(ev.key))return;   // 2026-12-15：ほかのキーでは最初のマスに飛ばない
     const emps=visEmps();if(!emps.length)return;
     const days=shiftDayKeys();
     let{eid,dk}=foc;
-    if(!eid){foc={eid:emps[0].id,dk:days[0]};rFoc();return;}
+    if(!eid){if(ev.key==='Escape')return;ev.preventDefault();foc={eid:emps[0].id,dk:days[0]};rFoc();return;}
     const ei=emps.findIndex(e=>e.id===eid),di=days.indexOf(dk);
     if(ei<0||di<0)return;
     let ne=ei,nd=di;
@@ -2240,30 +2300,286 @@ function setupKB(){
       case 'ArrowDown': ne=Math.min(ei+1,emps.length-1);break;
       case 'ArrowUp':   ne=Math.max(ei-1,0);break;
       case 'Enter':case ' ':openMod(eid,dk);ev.preventDefault();return;
-      case 'Escape':foc={eid:null,dk:null};selCells.clear();updBulkBar();rSh();return;
+      case 'Escape':foc={eid:null,dk:null};selAnchor_=null;selCells.clear();updBulkBar();rSh();return;
       default:return;
     }
     ev.preventDefault();
+    // Shift＋矢印：起点から四角く選ぶ（2026-12-15）
+    if(ev.shiftKey){
+      if(!selAnchor_||!selCells.size)selAnchor_={eid,dk};
+      const a0=emps.findIndex(e=>e.id===selAnchor_.eid),b0=days.indexOf(selAnchor_.dk);
+      if(a0>=0&&b0>=0){
+        selCells.clear();
+        for(let i=Math.min(a0,ne);i<=Math.max(a0,ne);i++)for(let j=Math.min(b0,nd);j<=Math.max(b0,nd);j++)selCells.add(emps[i].id+'|'+days[j]);
+      }
+    }else selAnchor_=null;
     foc={eid:emps[ne].id,dk:days[nd]};
     if(!shShownDays().some(({y,m,d})=>dkey(y,m,d)===days[nd])){
       const wi=shWindows().findIndex(w=>w.some(({y,m,d})=>dkey(y,m,d)===days[nd]));
       if(wi>=0){shWin=wi;rSh();}
     }
+    if(ev.shiftKey)paintSel_();
     rFoc();
   });
 }
 function rFoc(){
   document.querySelectorAll('.sc.foc').forEach(el=>el.classList.remove('foc'));
   const{eid,dk}=foc;if(!eid||!dk)return;
-  const el=document.querySelector(`.sc[data-eid="${eid}"][data-dk="${dk}"]`);
+  const el=Array.from(document.querySelectorAll('.sc[data-eid][data-dk]')).find(x=>x.dataset.eid===eid&&x.dataset.dk===dk);
   if(el){el.classList.add('foc');el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});}
 }
+function paintSel_(){
+  document.querySelectorAll('.sc[data-eid][data-dk]').forEach(el=>el.classList.toggle('sel',selCells.has(el.dataset.eid+'|'+el.dataset.dk)));
+  updBulkBar();
+}
+
+// ══ 元に戻す・やり直す・コピー・貼り付け（2026-12-15）══
+//   ・勤務のマスの変更だけ（1マスの編集・一括適用・入れ替え・貼り付け）。この画面の中だけで覚える（30回まで。ログアウト・再読み込みで消える）
+//   ・戻すとき、そのあとにほかの人（または別の操作）が変えたマスは戻さない（上書きしない）
+//   ・戻したマスのある期・週に切り替えて、マスを光らせる
+const UNDO_MAX_=30;   // 変数は foc・selCells のそば（読み込みの途中で描いても使えるように）
+function cellCopy_(eid,dk){const c=(SHIFTS[eid]||{})[dk];return c===undefined||c===null?undefined:JSON.parse(JSON.stringify(c));}
+function cellSig_(c){
+  if(c===undefined||c===null)return '';
+  const o={};Object.keys(c).sort().forEach(k=>{if(c[k]!==undefined)o[k]=c[k];});
+  return JSON.stringify(o);
+}
+// 変える処理 fn の前後を比べて、変わったマスだけを1回の操作として積む
+function recordEdit_(label,keys,fn){
+  const seen=new Set(),before=[];
+  keys.forEach(([e,d])=>{const k=e+'|'+d;if(seen.has(k))return;seen.add(k);before.push([e,d,cellCopy_(e,d)]);});
+  fn();
+  const ch=before.map(([e,d,b])=>({eid:e,dk:d,before:b,after:cellCopy_(e,d)})).filter(x=>cellSig_(x.before)!==cellSig_(x.after));
+  if(!ch.length)return 0;
+  undoStack_.push({label,ch});
+  if(undoStack_.length>UNDO_MAX_)undoStack_.shift();
+  redoStack_=[];
+  rShTools_();
+  return ch.length;
+}
+function undoRedo_(dir){
+  if(!isA)return;
+  const from=dir==='undo'?undoStack_:redoStack_,to=dir==='undo'?redoStack_:undoStack_;
+  const op=from.pop();
+  if(!op){shToolsMsg_(dir==='undo'?'元に戻す操作はありません。':'やり直す操作はありません。');rShTools_();return;}
+  const done=[],skipped=[];
+  op.ch.forEach(x=>{
+    const want=dir==='undo'?x.before:x.after,expect=dir==='undo'?x.after:x.before;
+    if(!EMPLOYEES.some(e=>e.id===x.eid)||cellSig_(cellCopy_(x.eid,x.dk))!==cellSig_(expect)){skipped.push(x);return;}
+    if(want===undefined){if(SHIFTS[x.eid])delete SHIFTS[x.eid][x.dk];}
+    else{if(!SHIFTS[x.eid])SHIFTS[x.eid]={};SHIFTS[x.eid][x.dk]=JSON.parse(JSON.stringify(want));}
+    done.push(x);
+  });
+  if(done.length)to.push({label:op.label,ch:done});
+  const verb=dir==='undo'?'元に戻しました':'やり直しました';
+  let msg=done.length?`「${op.label}」を${verb}（${done.length}マス）。`:`「${op.label}」は${dir==='undo'?'元に戻せません':'やり直せません'}でした。`;
+  if(skipped.length)msg+=`そのあとにほかの人・ほかの操作で変わった ${skipped.length}マスは${dir==='undo'?'戻していません':'変えていません'}。`;
+  if(done.length){
+    jumpToCells_(done.map(x=>[x.eid,x.dk]));
+    rDB();rPL();rOT();persistData();scheduleSave();
+  }
+  rShTools_();
+  shToolsMsg_(msg,!!skipped.length);
+}
+// 変えたマスのある期・週・部署に切り替えて光らせる
+function jumpToCells_(cells){
+  if(!cells.length)return;
+  const [eid,dk]=cells[0];
+  const pid=srPidOfDate_(dk);
+  if(pid){const y=Number(pid.slice(0,4)),m=Number(pid.slice(5,7))-1;if(y!==cY||m!==cM){cY=y;cM=m;shWin=0;}}
+  const emp=EMPLOYEES.find(e=>e.id===eid);
+  if(curD!=='all'&&emp&&emp.dept!==curD){curD='all';document.querySelectorAll('#dt .dtab').forEach((t,i)=>t.classList.toggle('on',i===0));}
+  const wi=shWindows().findIndex(w=>w.some(({y,m,d})=>dkey(y,m,d)===dk));
+  if(wi>=0)shWin=wi;
+  foc={eid,dk};selCells.clear();selAnchor_=null;
+  rSh();rFoc();
+  const keys=new Set(cells.map(([e,d])=>e+'|'+d));
+  document.querySelectorAll('.sc[data-eid][data-dk]').forEach(el=>{
+    if(!keys.has(el.dataset.eid+'|'+el.dataset.dk))return;
+    el.classList.add('sr-hl');setTimeout(()=>el.classList.remove('sr-hl'),2500);
+  });
+}
+function hasTextSelection_(){try{const s=window.getSelection();return !!(s&&String(s).trim());}catch(e){return false;}}
+// 選んだマス（無ければ今のマス）の四角の範囲を、表示の順で求める
+function selBox_(emps,days){
+  const keys=selCells.size?[...selCells]:(foc.eid&&foc.dk?[foc.eid+'|'+foc.dk]:[]);
+  const pos=keys.map(k=>{const i=k.indexOf('|');return [emps.findIndex(x=>x.id===k.slice(0,i)),days.indexOf(k.slice(i+1))];}).filter(([a,b])=>a>=0&&b>=0);
+  if(!pos.length)return null;
+  return {r0:Math.min(...pos.map(x=>x[0])),r1:Math.max(...pos.map(x=>x[0])),c0:Math.min(...pos.map(x=>x[1])),c1:Math.max(...pos.map(x=>x[1]))};
+}
+function copyCells_(){
+  const emps=visEmps(),days=shiftDayKeys(),b=selBox_(emps,days);
+  if(!b){shToolsMsg_('コピーするマスを選んでください（マスを押すか、矢印キーで動かします。Shift＋押す・Shift＋矢印で範囲）。',true);return;}
+  const rows=[];
+  for(let i=b.r0;i<=b.r1;i++){const row=[];for(let j=b.c0;j<=b.c1;j++){const c=(SHIFTS[emps[i].id]||{})[days[j]];const o={type:(c&&c.type)||'OFF',ot:c&&c.type!=='OFF'&&c.type!=='VAC'?(Number(c.ot)||0):0};if(c&&c.start)o.start=c.start;if(c&&c.end)o.end=c.end;row.push(o);}rows.push(row);}
+  clip_={rows};
+  const h=rows.length,w=rows[0].length;
+  shToolsMsg_(h===1&&w===1?'1マスをコピーしました。貼り付けるマスを選んで Ctrl+V を押してください（複数のマスを選ぶと、全部に貼ります）。':`${h}人×${w}日をコピーしました。貼り付ける左上のマスを選んで Ctrl+V を押してください。`);
+}
+function isReqCell_(c){return !!(c&&(c.reqId||c.furikaeReqId||(c.type==='OFF'&&c.note==='振替休日')));}
+// 貼るマスの中身（コピーしたのは勤務・残業・時間だけ。パート・アルバイトの人には、一括適用と同じくその人の決まった時間）
+function pasteCell_(src,emp){
+  const t=src.type||'OFF';
+  if(t==='OFF'||t==='VAC')return {type:t,ot:0};
+  if(isPT(emp))return {type:t,ot:0,start:emp?.ptStart||'09:00',end:emp?.ptEnd||'15:00'};
+  if(t==='P')return {type:t,ot:0,start:src.start||'09:00',end:src.end||'15:00'};
+  return {type:t,ot:Number(src.ot)||0};
+}
+function pasteCells_(){
+  if(!clip_){shToolsMsg_('先にコピーしてください（マスを選んで Ctrl+C）。',true);return;}
+  const emps=visEmps(),days=shiftDayKeys(),shown=new Set(shShownDays().map(({y,m,d})=>dkey(y,m,d)));
+  const one=clip_.rows.length===1&&clip_.rows[0].length===1,targets=[];
+  let outside=0;
+  if(one&&selCells.size){
+    selCells.forEach(k=>{const i=k.indexOf('|'),e=k.slice(0,i),d=k.slice(i+1);if(shown.has(d)&&emps.some(x=>x.id===e))targets.push([e,d,clip_.rows[0][0]]);else outside++;});
+  }else{
+    const b=selBox_(emps,days);
+    if(!b){shToolsMsg_('貼り付けるマスを選んでください（左上のマス）。',true);return;}
+    clip_.rows.forEach((row,i)=>row.forEach((src,j)=>{
+      const e=emps[b.r0+i],d=days[b.c0+j];
+      if(!e||!d||!shown.has(d)){outside++;return;}
+      targets.push([e.id,d,src]);
+    }));
+  }
+  if(!targets.length){shToolsMsg_('表に出ている範囲に貼り付けるマスがありません。',true);return;}
+  let skipped=0;
+  const n=recordEdit_('貼り付け',targets.map(t=>[t[0],t[1]]),()=>targets.forEach(([eid,dk,src])=>{
+    if(isReqCell_((SHIFTS[eid]||{})[dk])){skipped++;return;}
+    if(!SHIFTS[eid])SHIFTS[eid]={};
+    SHIFTS[eid][dk]=pasteCell_(src,EMPLOYEES.find(x=>x.id===eid));
+  }));
+  selCells.clear();selAnchor_=null;
+  rSh();rFoc();rDB();rPL();rOT();
+  if(n){persistData();scheduleSave();}
+  let msg=n?`${n}マスに貼り付けました。`:'変わったマスはありません（同じ内容でした）。';
+  if(skipped)msg+=`申請の承認で入ったマス（休出・振替休日など）${skipped}件は変えていません。`;
+  if(outside)msg+=`表に出ていない所（期・週の外、人の外）の ${outside}マスは貼っていません。`;
+  if(n)msg+='Ctrl+Z で元に戻せます。';
+  shToolsMsg_(msg,!!(skipped||outside));
+}
+function shToolsMsg_(text,warn){
+  const el=document.getElementById('sh-tools-msg');
+  if(!el)return;
+  el.textContent=text||'';el.classList.toggle('warn',!!warn);
+  if(_shToolsMsgTimer)clearTimeout(_shToolsMsgTimer);
+  if(text)_shToolsMsgTimer=setTimeout(()=>{el.textContent='';el.classList.remove('warn');},12000);
+}
+// 道具の帯（管理者・マスターだけ）
+function rShTools_(){
+  const el=document.getElementById('sh-tools');
+  if(!el)return;
+  if(!isA){el.classList.add('hid');el.innerHTML='';return;}
+  const keepMsg=document.getElementById('sh-tools-msg');
+  const msgText=keepMsg?keepMsg.textContent:'',msgWarn=keepMsg?keepMsg.classList.contains('warn'):false;
+  const u=undoStack_[undoStack_.length-1],r=redoStack_[redoStack_.length-1];
+  let h='';
+  if(reorder_){
+    h+=`<div class="ro-bar" id="ro-bar"><strong>⇅ 並べ替え中</strong><span>名前の左の ▲▼ か、つまみ（⠿）をドラッグして、部署の中で順番を変えます。</span><span style="flex:1"></span><button type="button" class="btn pri sm" data-sh-tool="roDone">完了（保存）</button><button type="button" class="btn sm" data-sh-tool="roCancel">やめる</button></div>`;
+  }else{
+    h+=`<button type="button" class="btn sm" data-sh-tool="undo"${u?'':' disabled'} title="${u?escapeAttr('「'+u.label+'」を元に戻す（Ctrl+Z）'):'元に戻す操作はありません'}">↶ 元に戻す</button>`;
+    h+=`<button type="button" class="btn sm" data-sh-tool="redo"${r?'':' disabled'} title="${r?escapeAttr('「'+r.label+'」をやり直す（Ctrl+Y）'):'やり直す操作はありません'}">↷ やり直す</button>`;
+    h+=`<button type="button" class="btn sm" data-sh-tool="roStart" title="シフト表の人の順番を、部署の中で入れ替えます">⇅ 並べ替え</button>`;
+    h+='<span class="sh-tools-msg" style="opacity:.8">Ctrl+C でコピー・Ctrl+V で貼り付け・Ctrl+Z で元に戻す</span>';
+  }
+  h+=`<span class="sh-tools-msg${msgWarn?' warn':''}" id="sh-tools-msg">${escapeHtml(msgText)}</span>`;
+  el.innerHTML=h;el.classList.remove('hid');
+}
+
+// ══ 人の並べ替え（2026-12-15）══
+//   ［⇅ 並べ替え］→ 部署の中で ▲▼ かつまみのドラッグ → ［完了］で保存（order＝部署の中の順番）／［やめる］で元のまま。
+//   並び順はシフト表・従業員の一覧・シフト編集の名前・矢印キーの順に使う。新しく入れた人・部署を変えた人はその部署の最後。
+function roStart_(){
+  if(!isA)return;
+  if(hasPendingSave_()&&!confirm('保存していない勤務の変更があります。並べ替えのあいだも保存は続きます。始めますか？'))return;
+  const lists={};
+  Object.keys(DEPT_STRUCT).concat([...new Set(EMPLOYEES.map(e=>e.dept))]).forEach(d=>{if(!lists[d])lists[d]=empsSorted_(EMPLOYEES.filter(e=>e.dept===d)).map(e=>e.id);});
+  reorder_={lists,orig:JSON.parse(JSON.stringify(lists))};
+  foc={eid:null,dk:null};selCells.clear();selAnchor_=null;
+  rSh();
+}
+function roCtlHtml_(e){
+  const list=(reorder_.lists[e.dept]||[]),i=list.indexOf(e.id);
+  return `<span class="ro-ctl"><span class="ro-hd" draggable="true" data-row-drag="${escapeAttr(e.id)}" title="ドラッグして動かす">⠿</span><button type="button" data-ro-move="up" data-id="${escapeAttr(e.id)}"${i<=0?' disabled':''} title="上へ">▲</button><button type="button" data-ro-move="down" data-id="${escapeAttr(e.id)}"${i<0||i>=list.length-1?' disabled':''} title="下へ">▼</button></span>`;
+}
+function roMove_(id,toIdx){
+  const e=EMPLOYEES.find(x=>x.id===id);if(!e||!reorder_)return;
+  const list=reorder_.lists[e.dept];if(!list)return;
+  const i=list.indexOf(id);if(i<0)return;
+  const j=Math.max(0,Math.min(list.length-1,toIdx));if(i===j)return;
+  list.splice(i,1);list.splice(j,0,id);
+  rSh();
+  const row=Array.from(document.querySelectorAll('#stbl tr[data-eid]')).find(tr=>tr.dataset.eid===id);
+  if(row){row.classList.add('sr-hl');setTimeout(()=>row.classList.remove('sr-hl'),1200);}
+}
+function roDone_(){
+  if(!reorder_)return;
+  let changed=0;
+  Object.keys(reorder_.lists).forEach(d=>{
+    const list=reorder_.lists[d];
+    if(JSON.stringify(list)===JSON.stringify(reorder_.orig[d]||[]))return;
+    list.forEach((id,i)=>{const e=EMPLOYEES.find(x=>x.id===id);if(e&&e.order!==i+1){e.order=i+1;changed++;}});
+  });
+  reorder_=null;
+  rSh();rEmp();
+  if(changed){persistData();scheduleSave();shToolsMsg_('並び順を保存します（右上の表示が「保存済」になれば完了です）。');}
+  else shToolsMsg_('並び順は変わっていません。');
+}
+function roCancel_(){
+  if(!reorder_)return;
+  const moved=Object.keys(reorder_.lists).some(d=>JSON.stringify(reorder_.lists[d])!==JSON.stringify(reorder_.orig[d]||[]));
+  if(moved&&!confirm('並べ替えをやめて、元の順番に戻しますか？'))return;
+  reorder_=null;rSh();shToolsMsg_('並べ替えをやめました（順番は変えていません）。');
+}
+document.addEventListener('click',ev=>{
+  const t=ev.target.closest?ev.target.closest('[data-sh-tool]'):null;
+  if(t){
+    ev.preventDefault();
+    const a=t.dataset.shTool;
+    if(a==='undo')undoRedo_('undo');else if(a==='redo')undoRedo_('redo');
+    else if(a==='roStart')roStart_();else if(a==='roDone')roDone_();else if(a==='roCancel')roCancel_();
+    return;
+  }
+  const m=ev.target.closest?ev.target.closest('[data-ro-move]'):null;
+  if(m&&reorder_){
+    ev.preventDefault();
+    const e=EMPLOYEES.find(x=>x.id===m.dataset.id);if(!e)return;
+    const i=(reorder_.lists[e.dept]||[]).indexOf(e.id);
+    roMove_(e.id,m.dataset.roMove==='up'?i-1:i+1);
+  }
+});
+document.addEventListener('dragstart',ev=>{
+  const h=ev.target.closest?ev.target.closest('[data-row-drag]'):null;
+  if(!h||!reorder_)return;
+  roDragId_=h.dataset.rowDrag;
+  ev.dataTransfer.effectAllowed='move';
+  try{ev.dataTransfer.setData('text/plain','row:'+roDragId_);}catch(e){}
+});
+document.addEventListener('dragover',ev=>{
+  if(!roDragId_||!reorder_)return;
+  const tr=ev.target.closest?ev.target.closest('#stbl tr[data-eid]'):null;
+  const a=EMPLOYEES.find(x=>x.id===roDragId_),b=tr&&EMPLOYEES.find(x=>x.id===tr.dataset.eid);
+  document.querySelectorAll('#stbl tr.ro-over').forEach(x=>{if(x!==tr)x.classList.remove('ro-over');});
+  if(!a||!b||a.dept!==b.dept)return;
+  ev.preventDefault();ev.dataTransfer.dropEffect='move';tr.classList.add('ro-over');
+});
+document.addEventListener('drop',ev=>{
+  if(!roDragId_||!reorder_)return;
+  const tr=ev.target.closest?ev.target.closest('#stbl tr[data-eid]'):null;
+  const id=roDragId_;roDragId_=null;
+  document.querySelectorAll('#stbl tr.ro-over').forEach(x=>x.classList.remove('ro-over'));
+  const a=EMPLOYEES.find(x=>x.id===id),b=tr&&EMPLOYEES.find(x=>x.id===tr.dataset.eid);
+  if(!a||!b||a.dept!==b.dept||a===b)return;
+  ev.preventDefault();
+  const list=reorder_.lists[a.dept];
+  roMove_(id,list.indexOf(b.id));
+});
+document.addEventListener('dragend',()=>{roDragId_=null;document.querySelectorAll('#stbl tr.ro-over').forEach(x=>x.classList.remove('ro-over'));});
 
 // ══ EMPLOYEE ══
 function setED(d,el){curED=d;document.querySelectorAll('#edt .dtab').forEach(t=>t.classList.remove('on'));el.classList.add('on');rEmp();}
 function rEmp(){
   if(!isA)return;
-  let emps=EMPLOYEES.filter(e=>curED==='all'||e.dept===curED);
+  let emps=empsSorted_(EMPLOYEES.filter(e=>curED==='all'||e.dept===curED));   // 2026-12-15：シフト表と同じ並び
   const etBadge={
     '正社員':'bg-b','嘱託社員':'bg-teal','契約社員':'bg-g',
     'パートタイマー':'bg-a','アルバイト':'bg-a','派遣社員':'bg-p'
@@ -2312,7 +2628,7 @@ function rEmp(){
   }).join('');
   document.getElementById('etbd').innerHTML=html||'<tr><td colspan="10" style="text-align:center;color:var(--tx2)">該当者なし</td></tr>';
 }
-function chEmpDept(eid,val){const e=EMPLOYEES.find(x=>x.id===eid);if(e){e.dept=val;e.team=(DEPT_STRUCT[val]?.teams||[val])[0];rEmp();rSh();scheduleSave();}}
+function chEmpDept(eid,val){const e=EMPLOYEES.find(x=>x.id===eid);if(e){if(e.dept!==val)delete e.order;e.dept=val;e.team=(DEPT_STRUCT[val]?.teams||[val])[0];rEmp();rSh();scheduleSave();}}
 function chEmpTeam(eid,val){const e=EMPLOYEES.find(x=>x.id===eid);if(e){e.team=val;scheduleSave();}}
 function chEmpYears(eid,val){const e=EMPLOYEES.find(x=>x.id===eid);if(e){e.years=parseFloat(val)||0;scheduleSave();}}
 // 有給残日数の手動上書き（管理者のみ）
@@ -2429,7 +2745,7 @@ function saveEmp(){
   const ptEnd=document.getElementById('e-end').value||'15:00';
   if(editingEmpId){
     const e=EMPLOYEES.find(x=>x.id===editingEmpId);
-    if(e){e.name=name;e.dept=dept;e.team=team;e.years=years;e.ecat=ecat;e.etype=etype;e.ptStart=ptStart;e.ptEnd=ptEnd;}
+    if(e){if(e.dept!==dept)delete e.order;e.name=name;e.dept=dept;e.team=team;e.years=years;e.ecat=ecat;e.etype=etype;e.ptStart=ptStart;e.ptEnd=ptEnd;}   // 部署を変えたら並び順は消す（新しい部署の最後へ）
   }else{
     const e=mkEmp(name,dept,team,years,ecat,etype,ptStart,ptEnd);
     e.id=portal.id; // ポータルの社員IDで登録（申請・年休の照合と同じID）
@@ -3611,7 +3927,9 @@ const SR_HIST_TEXT_ = { owner_claim: '作成責任者になった', owner_releas
   request: 'チェックを依頼した', withdraw: '依頼を取り下げた', judge: '判断を保存した', return: '差し戻した', publish: '公開した',
   invalidate: '依頼が無効になった', planned_date: '公開予定日', adjusting_notice: '調整中の通知を作った',
   notify_confirmed: '通知：届いていたと確認', notify_requeue: '通知：送り直す', notify_manual: '通知：個別に連絡した',
-  shelve: '旧版に戻すため退避した', restore: '退避から戻した', publish_complete: '不足していた通知を補った' };
+  shelve: '旧版に戻すため退避した', restore: '退避から戻した', publish_complete: '不足していた通知を補った',
+  // 2026-12-15 確認は2人・マスターの最終承認
+  check_start: '確認を始めた', check_stop: '確認をやめた', check_release: '確認中を解除した', check_done: '確認しました' };
 // 勤務を書く処理のうち、応答で「依頼が無効になった」を受け取るもの（gasCall_ が見る）
 const SR_WRITE_HOOK_ACTIONS_ = ['saveShiftPatch', 'decideRequest', 'cancelRequest', 'setFurikae'];
 
@@ -3699,7 +4017,7 @@ function srAdminAlertsHtml_() {
         const dl = `${TODAY.getMonth() + 1}/${SHIFT_DEADLINE_DAY_}（${'日月火水木金土'[new Date(TODAY.getFullYear(), TODAY.getMonth(), SHIFT_DEADLINE_DAY_).getDay()]}）`;
         const mine = !!(cUser && pr.ownerId && String(pr.ownerId) === String(cUser.id));
         let now;
-        if (pr.state === 'requested') now = mine ? '依頼中・別の管理者の確認待ちです' : '依頼中・チェック待ちです（作成責任者以外の管理者が確認してください）';
+        if (pr.state === 'requested') now = srRequestedNowText_(pr, mine);
         else if (pr.state === 'shelved') now = '退避中です';
         else now = '作成中です（作成責任者：' + (pr.ownerId ? (srNameOf_(pr.ownerId) || '登録済み') : '未定') + '）';
         if (d <= SHIFT_DEADLINE_DAY_) {
@@ -3714,6 +4032,15 @@ function srAdminAlertsHtml_() {
   const ni = Number(REVIEW.notifyIssues) || 0;
   if (ni > 0) h += `<div class="al ar">📨 止まっている・個別に連絡が必要な通知が ${ni}件あります。シフト表の確認パネルの「通知の状況」で確かめてください。</div>`;
   return h;
+}
+// 依頼中の期の「今は」（2026-12-15：確認は2人・マスターの最終承認。GAS が checks を返さない古い版では今までどおり）
+function srRequestedNowText_(pr, mine) {
+  if (!Array.isArray(pr.checks)) return mine ? '依頼中・別の管理者の確認待ちです' : '依頼中・チェック待ちです（作成責任者以外の管理者が確認してください）';
+  const n = pr.checks.length;
+  if (n >= 2) return '依頼中・2人の確認が済み、マスターの最終承認待ちです';
+  const who = pr.checkingBy ? '（今は' + (srNameOf_(pr.checkingBy) || '別の管理者') + 'さんが確認中）' : '';
+  if (mine) return '依頼中・確認 ' + n + '/2 です。ほかの管理者・マスターの確認待ちです' + who;
+  return '依頼中・確認 ' + n + '/2 です（作成責任者以外の管理者・マスターが1人ずつ確認してください）' + who;
 }
 function srRefreshAlerts_() {
   try {
@@ -3752,6 +4079,10 @@ async function srLoadPanel_(pid) {
   if (REVIEW.active) {
     REVIEW.periods = REVIEW.periods || {};
     REVIEW.periods[pid] = { state: v.state, ownerId: v.ownerId, version: v.version, requestSeq: v.requestSeq, plannedDate: v.plannedDate };
+    if (v.check) {   // 2026-12-15
+      REVIEW.periods[pid].checks = v.state === 'requested' ? (v.check.done || []).map(c => c.by) : [];
+      REVIEW.periods[pid].checkingBy = v.check.checking ? v.check.checking.by : '';
+    }
     if (typeof r.notifyIssues === 'number') REVIEW.notifyIssues = r.notifyIssues;
   }
   srPaintPanel_();
@@ -3775,9 +4106,14 @@ function srMarkText_(m) {
 function srMarksHtml_(v, dr, dis) {
   if (v.marksIssue) return '<div class="sr-sub">偏りの印</div><div class="sr-muted">確認記録が破損または勤務表と不一致のため、印を表示できません。</div>';
   const marks = v.marks || [];
-  const canJudge = v.state === 'requested' && !v.isOwner;
+  const c2 = v.check || null;   // 2026-12-15：2人の確認（GAS が返すときだけ）
+  const canJudge = c2 ? !!c2.canJudge : (v.state === 'requested' && !v.isOwner);
   if (!marks.length) return '<div class="sr-sub">偏りの印</div><div class="sr-muted">印はありません。</div>';
-  let h = `<div class="sr-sub">偏りの印（${marks.length}件）${canJudge ? '<span class="sr-muted">　印ごとに「適切（理由）」か「要修正」を選んで［判断を保存］を押してください。名前を押すとシフト表のその行を開きます。</span>' : ''}</div>`;
+  let hint = '';
+  if (canJudge) hint = '印ごとに「適切（理由）」か「要修正」を選んで［判断を保存］を押してください。名前を押すとシフト表のその行を開きます。';
+  else if (c2 && v.state === 'requested' && c2.iChecking) hint = '1人目が付けた判断です（2人目は判断を変えられません）。名前を押すとシフト表のその行を開きます。';
+  else if (c2 && v.state === 'requested' && c2.canStart) hint = '判断を付ける・確かめるときは、先に［確認を始める］を押してください。';
+  let h = `<div class="sr-sub">偏りの印（${marks.length}件）${hint ? '<span class="sr-muted">　' + hint + '</span>' : ''}</div>`;
   h += '<div class="sr-tw"><table class="t sr-t"><thead><tr><th>部署</th><th>氏名</th><th>項目</th><th>内容</th><th>判断</th><th>理由</th><th>判断した人</th></tr></thead><tbody>';
   marks.forEach(m => {
     const j = (v.judgements || {})[m.key] || null;
@@ -3803,19 +4139,30 @@ function srMarksHtml_(v, dr, dis) {
   return h;
 }
 // 公開を止める理由（保存していない・保存中・保存に失敗した判断や勤務の変更。2026-12-09 ④）。無ければ ''
-function srPublishBlock_() {
+//   2026-12-15：「確認しました」も同じ理由で止める（kind='check' のとき文言だけ変える）
+function srPublishBlock_(kind) {
   const n = Object.keys((SR_PANEL.draft && SR_PANEL.draft.judge) || {}).length;
-  if (SR_PANEL.busy && SR_PANEL.busyAct === 'saveJudge') return '判断を保存しています。保存が終わるまで公開できません。';
+  const cant = kind === 'check' ? '［確認しました］を押せません' : '公開できません', after = kind === 'check' ? '［確認しました］を押してください' : '公開してください';
+  if (SR_PANEL.busy && SR_PANEL.busyAct === 'saveJudge') return `判断を保存しています。保存が終わるまで${cant}。`;
   if (n && SR_PANEL.saveFailed) return `判断の保存に失敗しました。保存していない判断が${n}件あります。もう一度［判断を保存］を押すか、［入力を取り消す］を押してください。`;
   if (n) return `保存していない判断が${n}件あります。判断を保存するか、変更を取り消してください。`;
-  if (_saving) return '勤務の変更を保存しています。保存が終わるまで公開できません（右上の表示が「保存済」になるまで待ってください）。';
-  if (hasPendingSave_()) return '保存していない勤務の変更があります（保存に失敗した変更を含みます）。保存が終わってから公開してください（右上の表示が「保存済」になるまで待ってください）。';
+  if (_saving) return `勤務の変更を保存しています。保存が終わるまで${cant}（右上の表示が「保存済」になるまで待ってください）。`;
+  if (hasPendingSave_()) return `保存していない勤務の変更があります（保存に失敗した変更を含みます）。保存が終わってから${after}（右上の表示が「保存済」になるまで待ってください）。`;
   return '';
 }
 // 公開のボタンと理由を、描き直さずに今の状態へ合わせる（判断の入力・勤務の保存の状態が変わったとき）
 function srRefreshPublishBtn_() {
   try {
-    const v = SR_PANEL.data, btn = document.querySelector('#sr-panel [data-sr-action="publish"]');
+    const v = SR_PANEL.data;
+    // 2026-12-15：［確認しました］も、保存していない判断・勤務があるあいだは押せなくする
+    const cb = document.querySelector('#sr-panel [data-sr-action="completeCheck"]');
+    if (cb && v && v.check) {
+      const bk = srPublishBlock_('check');
+      cb.disabled = !(v.check.canComplete && !SR_PANEL.busy && !SR_PANEL.loading && !bk);
+      const cbb = document.getElementById('sr-check-block');
+      if (cbb) { cbb.textContent = bk ? '⚠ ' + bk : ''; cbb.style.display = bk ? '' : 'none'; }
+    }
+    const btn = document.querySelector('#sr-panel [data-sr-action="publish"]');
     if (!btn || !v) return;
     const block = srPublishBlock_();
     btn.disabled = !(v.canPublish && !SR_PANEL.busy && !SR_PANEL.loading && !block);
@@ -3842,8 +4189,65 @@ function srPublishBoxHtml_(v, dr, dis) {
     h += `<div class="al aok" id="sr-publish-ready"${ready ? '' : ' style="display:none"'}>${ready ? SR_READY_TEXT_ : ''}</div>`;
   }
   h += `<div class="al ar" id="sr-publish-block"${block ? '' : ' style="display:none"'}>${block ? '⚠ ' + escapeHtml(block) : ''}</div>`;
-  h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="publish"${ready ? '' : ' disabled'}>✅ 公開する</button><span class="sr-muted">公開すると、従業員全員に LINE WORKS で通知します。</span></div>`;
-  h += `<div class="sr-row"><textarea class="fi sr-comment" id="sr-return-comment" maxlength="500" rows="2" placeholder="差し戻しのコメント（必須）：直してほしいところ" data-sr-draft="comment"${dis}>${escapeHtml(dr.comment || '')}</textarea><button type="button" class="btn danger sm" data-sr-action="return"${dis}>↩ 差し戻す</button></div>`;
+  h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="publish"${ready ? '' : ' disabled'}>✅ 公開する${v.check ? '（最終承認）' : ''}</button><span class="sr-muted">公開すると、従業員全員に LINE WORKS で通知します。</span></div>`;
+  if (!v.check || v.check.canReturn) h += srReturnBoxHtml_(dr, dis);
+  return h;
+}
+function srReturnBoxHtml_(dr, dis) {
+  return `<div class="sr-row"><textarea class="fi sr-comment" id="sr-return-comment" maxlength="500" rows="2" placeholder="差し戻しのコメント（必須）：直してほしいところ" data-sr-draft="comment"${dis}>${escapeHtml(dr.comment || '')}</textarea><button type="button" class="btn danger sm" data-sr-action="return"${dis}>↩ 差し戻す</button></div>`;
+}
+// ── 2人の確認（2026-12-15）。GAS が check を返すときだけ使う ──────────────
+//   1人ずつ「確認を始める」→（1人目は判断を付けて）「確認しました」。確認中はほかの人は判断を変えられない。
+//   2人のあと、マスターが「公開する（最終承認）」。作成責任者がマスターなら、その人も最終承認できる。
+function srCheckStepsHtml_(v) {
+  const c = v.check, need = c.need || 2, done = c.done || [], n = done.length, out = [];
+  for (let i = 0; i < need; i++) {
+    const d = done[i];
+    if (d) out.push(`<span class="badge bg-g">${i + 1}人目 ✓ ${escapeHtml(d.byName || '')}</span><span class="sr-muted">${escapeHtml(srTs_(d.at))}</span>`);
+    else if (c.checking && i === n) out.push(`<span class="badge bg-a">${i + 1}人目 確認中：${escapeHtml(c.checking.byName || '')}</span>`);
+    else out.push(`<span class="badge bg-gray">${i + 1}人目 まだ</span>`);
+  }
+  if (v.state === 'published') out.push(`<span class="badge bg-g">最終承認 ✓ ${escapeHtml(v.publishedByName || '')}</span>`);
+  else out.push(`<span class="badge ${n >= need ? 'bg-a' : 'bg-gray'}">最終承認（マスター）${n >= need ? ' 待ち' : ''}</span>`);
+  return `<div class="sr-row" id="sr-check-steps"><span>確認 ${n}/${need}：</span>${out.join('<span class="sr-muted">→</span>')}</div>`;
+}
+function srCheckBoxHtml_(v, dr, dis) {
+  const c = v.check, need = c.need || 2, n = (c.done || []).length;
+  let h = srCheckStepsHtml_(v);
+  if (c.checking) {
+    const at = escapeHtml(srTs_(c.checking.at));
+    if (c.iChecking) h += `<div class="al ai" id="sr-checking">🔒 あなたが確認中です（${at}から）。${n === 0 ? '印ごとに判断を付けて［判断を保存］を押し、そろったら［確認しました］を押してください。' : '1人目の判断を見て、よければ［確認しました］、直してほしいところがあればコメントを付けて［差し戻す］を押してください。'}あなたが終わるまで、ほかの人は判断を変えられません。</div>`;
+    else h += `<div class="al aw" id="sr-checking">🔒 確認中：${escapeHtml(c.checking.byName || '別の管理者')}さん（${at}から）。確認が終わるまで、ほかの人は判断を変えられません。</div>`;
+  }
+  if (v.isOwner) {
+    h += `<div class="al ai" id="sr-owner-wait">${n >= need ? '2人の確認が済みました。' + (c.isMaster ? 'あなたはマスターなので、下の［公開する（最終承認）］で公開できます。' : 'マスターの最終承認を待っています。') : 'ほかの管理者・マスターの確認待ちです（確認 ' + n + '/' + need + '）。このシフトはあなたが作成したため、ほかの2人が1人ずつ確認します。'}</div>`;
+    h += `<div class="sr-row"><button type="button" class="btn sm" data-sr-action="withdraw"${dis}>依頼を取り下げる</button></div>`;
+  }
+  const row = [];
+  if (c.canStart) row.push(`<button type="button" class="btn pri" data-sr-action="startCheck"${dis}>🔎 確認を始める（${n + 1}人目）</button><span class="sr-muted">確認している間は、ほかの人は判断を変えられません。</span>`);
+  if (c.canStop && !c.iChecking) row.push(`<button type="button" class="btn sm danger" data-sr-action="releaseCheck"${dis}>確認中を解除する（マスター）</button><span class="sr-muted">閉じ忘れなどで確認中のままのとき。保存した判断は残ります。</span>`);
+  if (row.length) h += `<div class="sr-row">${row.join('')}</div>`;
+  if (!c.checking && !v.isOwner && c.iDone && n < need) h += '<div class="sr-muted" id="sr-check-mine">あなたは確認を済ませました。もう1人の確認を待っています。</div>';
+  if (!v.isOwner && n >= need && !c.isMaster) h += '<div class="al ai" id="sr-wait-master">2人の確認が済みました。マスターの最終承認を待っています。</div>';
+  // 確認中の本人：判断がそろっているか・［確認しました］・やめる・差し戻す
+  if (c.iChecking) {
+    const rd = v.readiness || { undecided: [], fix: [], message: '' };
+    const block = srPublishBlock_('check');
+    const can = c.canComplete && !SR_PANEL.busy && !SR_PANEL.loading && !block;
+    if (v.marksIssue) h += `<div class="al ar" id="sr-marks-issue">⚠ ${escapeHtml(v.marksIssue.message)}${escapeHtml(v.marksIssue.steps || '')}</div>`;
+    if (rd.message) {
+      h += `<div class="al aw" id="sr-not-ready">${escapeHtml(rd.message)}</div><ul class="sr-list">`;
+      const li = (x, tag) => `<li><button type="button" class="sr-link" data-sr-action="focusMark" data-key="${escapeAttr(x.key)}">${escapeHtml(x.dept)}：${escapeHtml(x.name || x.eid)} の${escapeHtml(SR_ITEM_TEXT_[x.item] || x.item)}（${tag}）</button></li>`;
+      (rd.undecided || []).forEach(x => { h += li(x, '未判定'); });
+      (rd.fix || []).forEach(x => { h += li(x, '要修正'); });
+      h += '</ul>';
+    }
+    h += `<div class="al ar" id="sr-check-block"${block ? '' : ' style="display:none"'}>${block ? '⚠ ' + escapeHtml(block) : ''}</div>`;
+    h += `<div class="sr-row"><button type="button" class="btn pri" data-sr-action="completeCheck"${can ? '' : ' disabled'}>✔ 確認しました（${n + 1}人目）</button><button type="button" class="btn sm" data-sr-action="stopCheck"${dis}>確認をやめる</button><span class="sr-muted">${n + 1 >= need ? '押すと、マスターに最終承認をお願いする通知を送ります。' : '押すと、2人目の確認をお願いする通知を送ります。判断はここで決まり、2人目は変えられません。'}</span></div>`;
+    if (c.canReturn) h += srReturnBoxHtml_(dr, dis);
+  }
+  // 最終承認（マスター・2人の確認のあと）
+  if (n >= need && c.isMaster) h += srPublishBoxHtml_(v, dr, dis);
   return h;
 }
 // 通知の状況（宛先ごと）。送信成功は「送信成功（試験：送らない設定）」と「届いていたと確認」を含めて数える
@@ -3941,11 +4345,14 @@ function srPaintPanel_() {
   if (st === 'draft' && !v.isOwner && v.ownerId) h += '<div class="sr-muted">依頼できるのは作成責任者だけです。勤務を作るのは手伝えます。</div>';
   if (st === 'draft' && !v.ownerId) h += '<div class="sr-muted">作成責任者が決まると、その人がチェックを依頼できます。</div>';
   if (st === 'requested') h += `<div class="sr-row sr-muted">依頼：${escapeHtml(srTs_(v.requestedAt))}　${escapeHtml(v.requestedByName || '')}（${Number(v.requestSeq) || 0}回目）</div>`;
-  if (st === 'requested' && v.isOwner) h += `<div class="al ai" id="sr-owner-wait">別の管理者の確認待ちです。このシフトはあなたが作成したため、別の管理者が確認して公開します。</div><div class="sr-row"><button type="button" class="btn sm" data-sr-action="withdraw"${dis}>依頼を取り下げる</button><button type="button" class="btn pri" disabled>✅ 公開する</button></div>`;
+  if (st === 'requested' && v.isOwner && !v.check) h += `<div class="al ai" id="sr-owner-wait">別の管理者の確認待ちです。このシフトはあなたが作成したため、別の管理者が確認して公開します。</div><div class="sr-row"><button type="button" class="btn sm" data-sr-action="withdraw"${dis}>依頼を取り下げる</button><button type="button" class="btn pri" disabled>✅ 公開する</button></div>`;
+  // 2026-12-15：2人の確認の進み具合とボタン（依頼中）・確認した人（公開済み）
+  if (st === 'requested' && v.check) h += srCheckBoxHtml_(v, dr, dis);
+  if (st === 'published' && v.check && (v.check.done || []).length) h += srCheckStepsHtml_(v);
   // 印の一覧と判断
   if (st === 'requested' || st === 'published') h += srMarksHtml_(v, dr, dis);
-  // 公開できない理由と公開・差し戻し
-  if (st === 'requested' && !v.isOwner) h += srPublishBoxHtml_(v, dr, dis);
+  // 公開できない理由と公開・差し戻し（2人の確認のときは上の srCheckBoxHtml_ の中）
+  if (st === 'requested' && !v.isOwner && !v.check) h += srPublishBoxHtml_(v, dr, dis);
   // 公開予定日
   if (st === 'draft' || st === 'requested') {
     h += `<div class="sr-row"><span>公開予定日：</span><input type="date" class="fi sr-date" id="sr-planned" value="${escapeAttr(dr.planned != null ? dr.planned : (v.plannedDate || ''))}" data-sr-draft="planned"${dis}><button type="button" class="btn sm" data-sr-action="planned"${dis}>保存</button><span class="sr-muted">入れると、15日の「調整中」の通知に「◯日ごろに公開予定」と入ります。空で保存すると消します。</span></div>`;
@@ -4093,11 +4500,33 @@ async function srOnAction_(act, el) {
       const dr0 = SR_PANEL.draft, jb = dr0.base != null ? dr0.base : v.version;
       call = ['saveReviewJudgements', { periodId: pid, requestSeq: v.requestSeq, baseVersion: jb, items }]; okMsg = '判断を保存しました。'; break;
     }
+    // 2026-12-15 2人の確認
+    case 'startCheck':
+      call = ['startReviewCheck', { periodId: pid, baseVersion: base }]; okMsg = '確認を始めました。終わったら［確認しました］、やめるときは［確認をやめる］を押してください。'; break;
+    case 'stopCheck': {
+      const n = Object.keys(SR_PANEL.draft.judge).length;
+      if (!confirm('確認をやめますか？\n保存した判断は残ります。' + (n ? `保存していない判断 ${n}件は消えます。` : '') + 'やめると、ほかの人が確認を始められます。')) return;
+      call = ['stopReviewCheck', { periodId: pid, baseVersion: base }]; okMsg = '確認をやめました。'; break;
+    }
+    case 'releaseCheck': {
+      const nm = (v.check && v.check.checking && v.check.checking.byName) || '確認中の人';
+      if (!confirm(`${nm}さんの「確認中」を解除しますか？\n${nm}さんが保存した判断は残ります（保存していない入力は、${nm}さんが次に保存しようとしたときに断られます）。`)) return;
+      call = ['stopReviewCheck', { periodId: pid, baseVersion: base }]; okMsg = '確認中を解除しました。'; break;
+    }
+    case 'completeCheck': {
+      const b1 = srPublishBlock_('check');
+      if (b1) { alert(b1); srRefreshPublishBtn_(); return; }
+      const nth = ((v.check && v.check.done) || []).length + 1, need = (v.check && v.check.need) || 2;
+      if (!confirm(`${lb}のシフトを確認しましたか？（${nth}人目）\n` + (nth >= need ? '押すと、マスターに最終承認をお願いする通知を送ります。' : '押すと判断が決まり、2人目の確認をお願いする通知を送ります。2人目は判断を変えられません。'))) return;
+      const b2 = srPublishBlock_('check');
+      if (b2) { alert(b2); srRefreshPublishBtn_(); return; }
+      call = ['completeReviewCheck', { periodId: pid, baseVersion: base }]; okMsg = ''; break;
+    }
     case 'publish': {
       // ④ 保存していない・保存中・保存に失敗した判断や勤務の変更があれば送らない（押したとき・確認のあと送る直前の2回）
       const b1 = srPublishBlock_();
       if (b1) { alert(b1); srRefreshPublishBtn_(); return; }
-      if (!confirm(`${lb}のシフトを公開しますか？\n公開すると、従業員全員に LINE WORKS で通知します。`)) return;
+      if (!confirm(`${lb}のシフトを${v.check ? '最終承認して' : ''}公開しますか？\n公開すると、従業員全員に LINE WORKS で通知します。`)) return;
       const b2 = srPublishBlock_();
       if (b2) { alert(b2); srRefreshPublishBtn_(); return; }
       call = ['publishReview', { periodId: pid, baseVersion: base }]; okMsg = '公開しました。'; break;
@@ -4161,6 +4590,11 @@ async function srOnAction_(act, el) {
       if (act === 'planned') SR_PANEL.draft.planned = null;
       if (act === 'request' && typeof r.marks === 'number') SR_PANEL.msg += `（印 ${r.marks}件）ほかの管理者に通知しました。`;
       if (act === 'publish') SR_PANEL.msg += '従業員への通知の状況は下の「通知の状況」で確かめてください。';
+      if (act === 'completeCheck') {
+        const k = Number(r.checks) || 0, need = (v.check && v.check.need) || 2;
+        SR_PANEL.msg = k >= need ? `${k}人目の確認を記録しました。2人の確認が済みました。` + ((v.check && v.check.isMaster) ? 'あなたはマスターなので、このまま［公開する（最終承認）］で公開できます（ほかのマスターにも最終承認をお願いする通知を送りました）。' : 'マスターに最終承認をお願いする通知を送りました。')
+          : `${k}人目の確認を記録しました。2人目の確認をお願いする通知を送りました。`;
+      }
       if (act === 'resend' && r.notify) SR_PANEL.msg = `送り直しました（${Number(r.notify.done) || 0}人に送りました。結果は下の「通知の状況」で確かめてください）。`;
     }
     // 操作で作った通知の残りを続けて送る
@@ -4175,6 +4609,8 @@ async function srOnAction_(act, el) {
   if (actionSession !== srPeriodDrafts_) return;
   // 選択中の期だけを読み直す。読み直しまで入力は保持し、保存した依頼の入力だけを消す。
   await srLoadPanel_(srCurPid_());
+  // 2026-12-15：確認をやめた・解除したあとは、保存していない判断を残さない（次に始めたときの版とずれるため）
+  if (r && r.ok && act === 'stopCheck') clearJudge = true;
   if (clearJudge) {
     actionDraft.judge = {}; actionDraft.base = null; actionDraft.seen = null;
     if (SR_PANEL.draft === actionDraft) srPaintPanel_();
@@ -4407,7 +4843,7 @@ async function ensureInitialLoad_() {
 let _base = null;
 // 保存待ちのID連携（{old,new}）。サーバーが名簿で確認し、隠し項目の引継ぎと勤務表の移し替えを一体で行う。
 const _pendingLinks = [];
-const SHIFT_EMP_EDITABLE_ = ['name','dept','team','years','ecat','etype','ptStart','ptEnd','al','alOverride','lwUserId'];
+const SHIFT_EMP_EDITABLE_ = ['name','dept','team','years','ecat','etype','ptStart','ptEnd','al','alOverride','lwUserId','order'];   // order＝シフト表の並び順（2026-12-15）
 function snapshot_() {
   return JSON.parse(JSON.stringify({ shifts: SHIFTS, calSpecial: CAL_SPECIAL, employees: EMPLOYEES.map(withoutEmployeePassword_) }));
 }
