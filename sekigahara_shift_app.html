@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-LE2IRKq4+/Pelb/CKvqq6yuBmBaYzESMUifVr1kzpwU='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-wljC0A/9CihHRm5QUGgB6gQiYKup3Vm0HsyDo6oKybo='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -2460,6 +2460,7 @@ function pasteCells_(){
     if(isReqCell_((SHIFTS[eid]||{})[dk])){skipped++;return;}
     if(!SHIFTS[eid])SHIFTS[eid]={};
     SHIFTS[eid][dk]=pasteCell_(src,EMPLOYEES.find(x=>x.id===eid));
+    srPastedCells_.set(JSON.stringify([eid,dk]),cellSig_(SHIFTS[eid][dk]));
   }));
   selCells.clear();selAnchor_=null;
   rSh();rFoc();rDB();rPL();rOT();
@@ -3851,7 +3852,7 @@ async function gasCall_(action, payload) {
     const json = await res.json();
     if (json && json.error === 'unauthorized') { handleUnauthorized_(); return null; }
     if (!json || typeof json !== 'object') throw new Error('不正な応答');
-    if (json.review && Array.isArray(json.review.invalidated) && SR_WRITE_HOOK_ACTIONS_.indexOf(action) >= 0) {
+    if (action !== 'saveShiftPatch' && json.review && Array.isArray(json.review.invalidated) && SR_WRITE_HOOK_ACTIONS_.indexOf(action) >= 0) {
       try { srAfterBusinessWrite_(json.review); } catch (e) { console.warn('[review] 無効の知らせに失敗', e); }
     }
     return json;
@@ -3930,6 +3931,10 @@ async function reloadReqsAndRender_() {
 //   ・管理者・マスター：シフト表の上に確認パネル（作成責任者・依頼・判断・差し戻し・公開・通知の状況・履歴）。
 //   ・GAS でチェックを始めていない（review.active が無い）ときは、今までどおりの動き。
 let REVIEW = { active: false };
+// 勤務表に反映した版。確認パネルだけを読み直しても進めない。
+let SR_TABLE_STAMP_ = '';
+const srPastedCells_ = new Map();
+let SR_SYNCING_TABLE_ = false;
 let cRole = '';
 // 2026-12-09（田中さんの7件の修正）
 //   ③ 判断の入力は、入力を始めたときの版の番号（draft.base）と、そのとき見えていた判断（draft.seen）を覚えて送る。
@@ -4085,9 +4090,10 @@ function srApplyLoadedReview_(rv) {
   SR_PANEL.data = null; SR_PANEL.error = ''; SR_PANEL.pid = '';   // 確認パネルは次の描画で読み直す（入力中の判断は draft に残る）
 }
 function srResetReview_() {
+  srPastedCells_.clear();
   SR_SEEN_AT_ = ''; SR_ACK_BUSY_ = false;   // 2026-12-15
   srPeriodDrafts_ = new Map();
-  REVIEW = { active: false }; cRole = '';
+  REVIEW = { active: false }; cRole = ''; SR_TABLE_STAMP_ = ''; SR_SYNCING_TABLE_ = false;
   SR_PANEL.seq++; SR_PANEL.data = null; SR_PANEL.pid = ''; SR_PANEL.loading = false; SR_PANEL.busy = false; SR_PANEL.busyAct = ''; SR_PANEL.msg = ''; SR_PANEL.warn = ''; SR_PANEL.saveFailed = false;
   SR_PANEL.draft = { pid: '', seq: -1, judge: {}, comment: '', planned: null, base: null, seen: null };
 }
@@ -4165,7 +4171,7 @@ function srEnsurePanel_() {
   if (SR_PANEL.pid === pid && (SR_PANEL.data || SR_PANEL.loading || SR_PANEL.error)) { if (!el.firstChild) srPaintPanel_(); return; }
   srLoadPanel_(pid);
 }
-async function srLoadPanel_(pid) {
+async function srLoadPanel_(pid, retried) {
   if (pid !== srCurPid_() || !isA || !srReviewOn_(pid)) return;
   const seq = ++SR_PANEL.seq;
   SR_PANEL.pid = pid; SR_PANEL.loading = true; SR_PANEL.error = '';
@@ -4176,11 +4182,42 @@ async function srLoadPanel_(pid) {
   SR_PANEL.loading = false;
   if (!r || !r.ok || !r.review || r.review.periodId !== pid) {
     SR_PANEL.data = null;
-    SR_PANEL.error = (r && r.message) || '確認の情報を読み込めませんでした。「最新にする」を押してください。';
+    SR_PANEL.error = ((r && r.message) || '確認の情報を読み込めませんでした。') + '［最新にする］で再読込してください。';
     srPaintPanel_();
     return;
   }
   const v = r.review;
+  if (!v.tableStamp || SR_TABLE_STAMP_ !== v.tableStamp) {
+    // 他端末の保存後にパネルだけ進んだ場合は、表と申請も1回だけ読み直す。
+    // 入力中、同期失敗、同期中の再変更では古い表のまま確認・公開させない。
+    SR_PANEL.data = null;
+    if (!retried && v.tableStamp && !hasPendingSave_() && !SR_SYNCING_TABLE_) {
+      SR_SYNCING_TABLE_ = true;
+      SR_PANEL.loading = true;
+      srPaintPanel_();
+      const session = srPeriodDrafts_;
+      let loaded = false;
+      try { loaded = await loadFromSheet(); }
+      finally { if (session === srPeriodDrafts_) SR_SYNCING_TABLE_ = false; }
+      if (session !== srPeriodDrafts_ || !isA) return;
+      if (loaded) {
+        if (pid !== srCurPid_() || !srReviewOn_(pid)) { rSh(); rDB(); return; }
+        SR_PANEL.pid = pid; SR_PANEL.loading = true;
+        if (SR_TABLE_STAMP_ === v.tableStamp && !hasPendingSave_()) {
+          SR_PANEL.loading = true;
+          rSh(); rDB(); rEmp(); rPL(); rVreq(); rOTReq(); rHReq(); rOT();
+          // 同じ版の表が表示されたあと、パネルの状態も改めて取得する。
+          return srLoadPanel_(pid, true);
+        }
+        rSh(); rDB();
+      } else if (seq !== SR_PANEL.seq) return;
+    }
+    SR_PANEL.loading = false;
+    SR_PANEL.error = hasPendingSave_() ? '未保存の勤務を残しています。保存したあとに［最新にする］を押してください。' :
+      '勤務表と確認情報の版が異なります。［今すぐ同期］で表を読み直してください。';
+    srPaintPanel_();
+    return;
+  }
   SR_PANEL.data = v; SR_PANEL.rules = r.rules || {};
   if (REVIEW.active) {
     REVIEW.periods = REVIEW.periods || {};
@@ -4676,6 +4713,13 @@ async function srOnAction_(act, el) {
     }
     default: return;
   }
+  if (['request', 'startCheck', 'saveJudge', 'completeCheck', 'publish'].includes(act)) {
+    if (hasPendingSave_() || !SR_TABLE_STAMP_ || SR_TABLE_STAMP_ !== v.tableStamp) {
+      alert('勤務の保存を終え、［最新にする］で表を確認してからやり直してください。');
+      return;
+    }
+    call[1].tableStamp = SR_TABLE_STAMP_;
+  }
   SR_PANEL.busy = true; SR_PANEL.busyAct = act; SR_PANEL.msg = '';
   if (act === 'saveJudge') SR_PANEL.warn = '';
   srPaintPanel_();
@@ -4712,8 +4756,16 @@ async function srOnAction_(act, el) {
       if (act === 'publish') SR_PANEL.msg += (v && v.empNotify === 'portal') ? '従業員の確認の状況は「従業員への展開」で確かめてください。' : '従業員への通知の状況は下の「通知の状況」で確かめてください。';
       if (act === 'completeCheck') {
         const k = Number(r.checks) || 0, need = (v.check && v.check.need) || 2;
-        SR_PANEL.msg = k >= need ? `${k}人目の確認を記録しました。2人の確認が済みました。` + ((v.check && v.check.isMaster) ? 'あなたはマスターなので、このまま［公開する（最終承認）］で公開できます（ほかのマスターにも最終承認をお願いする通知を送りました）。' : 'マスターに最終承認をお願いする通知を送りました。')
-          : `${k}人目の確認を記録しました。2人目の確認をお願いする通知を送りました。`;
+        const delivery = r.review && r.review.checkDelivery;
+        const self = k >= need && v.check && v.check.isMaster;
+        const target = k < need ? '2人目の確認をお願いする' : (self ? 'ほかのマスターに' : 'マスターに') + '最終承認をお願いする';
+        SR_PANEL.msg = k + '人目の確認を記録しました。' + (k >= need ? '2人の確認が済みました。' : '');
+        if (self) SR_PANEL.msg += 'あなたはマスターなので、このまま［公開する（最終承認）］で公開できます。';
+        if (!delivery) SR_PANEL.msg += '通知結果を確認できません。下の「通知の状況」を確認してください。';
+        else if (!delivery.total) SR_PANEL.msg += 'ほかに通知の対象となるマスターはいません。';
+        else if (delivery.unknown || delivery.other) {
+          SR_PANEL.msg += '通知は成功 ' + delivery.sent + '件、結果不明 ' + delivery.unknown + '件、未送信・失敗など ' + delivery.other + '件です。下の「通知の状況」を確認してください。';
+        } else SR_PANEL.msg += target + '通知を送りました。' + (delivery.dry ? '（試験のため実際の送信はありません）' : '');
       }
       if (act === 'resend' && r.notify) SR_PANEL.msg = `送り直しました（${Number(r.notify.done) || 0}人に送りました。結果は下の「通知の状況」で確かめてください）。`;
     }
@@ -4741,16 +4793,27 @@ async function srOnAction_(act, el) {
 function srAfterBusinessWrite_(rv) {
   const inv = (rv && rv.invalidated) || [];
   const jobs = (rv && rv.jobIds) || [];
+  const changed = (rv && rv.changedPeriods) || [];
+  if (rv && rv.noticePending) {
+    alert('勤務は保存しましたが変更通知が未完了です。再読込で通知の復旧結果を確認してください。');
+  }
   if (inv.length && isA) {
     SR_PANEL.msg = '';
     inv.forEach(x => { if (REVIEW.periods && REVIEW.periods[x.periodId]) REVIEW.periods[x.periodId].state = 'draft'; });
     setTimeout(() => alert('チェックの依頼が無効になり、作成中に戻りました。\n\n' + inv.map(x => '・' + x.label + '：' + x.message).join('\n')), 0);
   }
   if (!isA) return;
+  // 読み直し中や失敗時に、直前の「全員に展開できました」を表示しない。
+  if (changed.length || rv.noticePending) {
+    const affected = rv.noticePending ? Object.keys(REVIEW.periods || {}) : changed;
+    affected.forEach(p => { if (REVIEW.periods && REVIEW.periods[p]) delete REVIEW.periods[p].deploy; });
+    if (affected.includes(SR_PANEL.pid) || rv.noticePending) SR_PANEL.data = null;
+    srRefreshAlerts_();
+  }
   (async () => {
     if (rv && rv.notify && rv.notify.remaining > 0) await srDrainJobs_(jobs);
-    if (SR_PANEL.pid && (inv.some(x => x.periodId === SR_PANEL.pid) || jobs.length)) srLoadPanel_(SR_PANEL.pid);
-    else if (inv.length) srRefreshAlerts_();
+    if (SR_PANEL.pid && (inv.some(x => x.periodId === SR_PANEL.pid) || jobs.length || changed.includes(SR_PANEL.pid) || rv.noticePending)) srLoadPanel_(SR_PANEL.pid);
+    else if (inv.length || changed.length) srRefreshAlerts_();
   })();
 }
 
@@ -4973,7 +5036,11 @@ function buildPatch_(base, cur) {
   new Set([...Object.keys(base.shifts), ...Object.keys(cur.shifts)]).forEach(eid => {
     const b = base.shifts[eid] || {}, c = cur.shifts[eid] || {};
     new Set([...Object.keys(b), ...Object.keys(c)]).forEach(k => {
-      if (j(b[k]) !== j(c[k])) shifts.push([eid, k, c[k] === undefined ? null : c[k]]);
+      if (j(b[k]) !== j(c[k])) {
+        const item = [eid, k, c[k] === undefined ? null : c[k], b[k] === undefined ? null : b[k]];
+        if (srPastedCells_.get(JSON.stringify([eid, k])) === cellSig_(c[k])) item.push('paste');
+        shifts.push(item);
+      }
     });
   });
   const cal = [];
@@ -4995,7 +5062,7 @@ function buildPatch_(base, cur) {
     if (!b) upsert.push({ id: String(e.id), fields, isNew: true }); // 新しく追加した人だけ「新規」
     else if (Object.keys(fields).length) upsert.push({ id: String(e.id), fields });
   });
-  return { shifts, cal, emps: { remove, upsert } };
+  return { shifts, cal, emps: { remove, upsert }, tableStamp: SR_TABLE_STAMP_ };
 }
 
 // ══ 同期ログ管理 ══
@@ -5061,6 +5128,41 @@ async function loadSyncLog() {
 }
 
 // 戻り値：この保存で未保存の変更が無くなったら true。
+// 競合したマスだけを最新の値に戻す。送信中にさらに入力したマスは保留する。
+// 他のマス・名簿・カレンダーの編集は未保存のまま残し、勝手に再送しない。
+function srShowCellConflicts_(patch, conflicts) {
+  const wanted = new Map(patch.shifts.map(c => [JSON.stringify(c.slice(0, 2)), c[2]]));
+  let held = 0;
+  const details = [];
+  clearTimeout(_saveTimer); _saveTimer = null;
+  for (const [eid, k, current, reason] of conflicts) {
+    details.push((srNameOf_(eid) || eid) + ' ' + k + (reason === 'approved' ? '（承認済みの申請）' : '（先に別の操作で変更）'));
+    const key = JSON.stringify([eid, k]);
+    if (!wanted.has(key) || cellSig_(cellCopy_(eid, k)) !== cellSig_(wanted.get(key))) { held++; continue; }
+    srPastedCells_.delete(key);
+    for (const table of [SHIFTS, _base.shifts]) {
+      if (current == null) { if (table[eid]) delete table[eid][k]; }
+      else { if (!table[eid]) table[eid] = {}; table[eid][k] = JSON.parse(JSON.stringify(current)); }
+    }
+  }
+  SR_TABLE_STAMP_ = '';
+  _dirty = !!_pendingLinks.length || !srPatchEmpty_(buildPatch_(_base, snapshot_()));
+  const msg = '他の操作で変わった ' + conflicts.length + 'マスを上書きしませんでした。' +
+    (held ? '送信中に入力した分は保留しています。' : '該当するマスを最新にしました。') +
+    (_dirty ? 'ほかの入力は未保存です。確認して保存してください。' : '') +
+    details.slice(0, 2).join('、') + (details.length > 2 ? ' ほか' + (details.length - 2) + '件' : '');
+  if (details.length > 2) alert('上書きしなかった勤務\n' + details.join('\n'));
+  persistData(); rSh(); rDB(); rPL(); rOT();
+  shToolsMsg_(msg, true);
+  if (_dirty) { showSyncBadge('pending'); showUnsavedBanner_(msg); }
+  else { showSyncBadge('loaded'); hideDataGate_(); }
+  if (SR_PANEL.pid && !_dirty) {
+    const session = srPeriodDrafts_;
+    srLoadPanel_(SR_PANEL.pid).then(() => {
+      if (session === srPeriodDrafts_ && !_dirty) shToolsMsg_(msg, true);
+    });
+  }
+}
 async function saveToSheet() {
   if (!GAS_URL_SHIFT) { console.warn('[saveToSheet] GAS_URL_SHIFT未設定'); return false; }
   clearTimeout(_saveTimer); _saveTimer = null; // 直接呼ばれた場合も予約分を残さない（二重送信防止）
@@ -5109,12 +5211,21 @@ async function saveToSheet() {
     //   申請は1件単位API(createRequest/decideRequest/…)でその都度サーバーへ保存される。
     const r = await gasCall_('saveShiftPatch', { patch: patch });
     if (AUTH_TOKEN !== token) return false; // 別セッションに切り替わった後の応答は反映しない
+    if (r && r.error === 'cell_conflict' && Array.isArray(r.conflicts) && r.conflicts.length) {
+      srShowCellConflicts_(patch, r.conflicts);
+      return false;
+    }
     const allOk = !!(r && r.ok === true);
     if (allOk) {
       _base = sent;
+      const oldStamp = SR_TABLE_STAMP_;
+      SR_TABLE_STAMP_ = r.tableStamp || '';
+      if (SR_PANEL.data && SR_PANEL.data.tableStamp === oldStamp && SR_TABLE_STAMP_)
+        SR_PANEL.data.tableStamp = SR_TABLE_STAMP_;
       _pendingLinks.splice(0, links.length);
     }
     if (allOk && revision === _dataRevision) {
+      srPastedCells_.clear();
       _dirty = false;
       showSyncBadge('saved');
       hideDataGate_();
@@ -5128,6 +5239,7 @@ async function saveToSheet() {
       showSyncBadge('error');
       showUnsavedBanner_(r && r.message ? r.message : '');
     }
+    if (allOk && r.review) srAfterBusinessWrite_(r.review);
     addSyncLogEntry('保存', allOk);
     pushLogToGas('保存', allOk);
     console.log('[saveToSheet] 完了 ok=' + allOk);
@@ -5228,6 +5340,8 @@ async function loadFromSheet() {
     persistData();
     _loadFailed = false;
     SHIFT_DATA_READY = true;
+    srPastedCells_.clear();
+    SR_TABLE_STAMP_ = isA && REVIEW.active ? (REVIEW.tableStamp || '') : '';
     SR_SEEN_AT_ = (REVIEW && REVIEW.active && typeof REVIEW.loadedAt === 'string') ? REVIEW.loadedAt : '';   // 2026-12-15：［確認しました］で送る
     showSyncBadge('loaded');
     addSyncLogEntry('読込', true);
