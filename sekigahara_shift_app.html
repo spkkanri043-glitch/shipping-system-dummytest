@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-pWzfvMt/dTEW+SuIHpvZH8VT8M4YBRg9JXYYSSkkrVY='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-Lh14exR6mX7Sjvrv9uIuBEGjdfxRgpH1gqLQ0ZPWCPg='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -4471,19 +4471,30 @@ function srRefreshAlerts_() {
 }
 
 // ── 確認パネル（管理者・マスター）──────────────────────────────
+// 2026-12-18：「›」を続けて押したとき、通り過ぎる期までは問い合わせない。
+//   GAS は1つずつ順番に動くので、途中の期の分を待つうちに、最後に見たい期が「混み合っています」になっていた。
+const SR_PANEL_SETTLE_MS_ = 500;
+let srPanelTimer_ = null;
 function srEnsurePanel_() {
   const el = document.getElementById('sr-panel');
   if (!el) return;
   const pid = srCurPid_();
   if (!isA || !srReviewOn_(pid)) { el.innerHTML = ''; SR_PANEL.pid = ''; return; }
   if (SR_PANEL.pid === pid && (SR_PANEL.data || SR_PANEL.loading || SR_PANEL.error)) { if (!el.firstChild) srPaintPanel_(); return; }
-  srLoadPanel_(pid);
+  if (!SR_PANEL.pid) { srLoadPanel_(pid); return; }
+  ++SR_PANEL.seq;   // 前の期の応答が遅れて届いても使わない
+  SR_PANEL.pid = pid; SR_PANEL.loading = true; SR_PANEL.error = ''; SR_PANEL.data = null;
+  srPaintPanel_();
+  clearTimeout(srPanelTimer_);
+  srPanelTimer_ = setTimeout(() => srLoadPanel_(pid), SR_PANEL_SETTLE_MS_);
 }
 async function srLoadPanel_(pid, retried) {
   if (pid !== srCurPid_() || !isA || !srReviewOn_(pid)) return;
+  clearTimeout(srPanelTimer_);
   if (REVIEW.noticePending) {
     SR_PANEL.pid = pid;
     SR_PANEL.data = null;
+    SR_PANEL.loading = false;
     SR_PANEL.error = '変更通知の復旧中です。復旧後に［最新にする］を押してください。';
     srPaintPanel_();
     return;
@@ -4492,8 +4503,14 @@ async function srLoadPanel_(pid, retried) {
   SR_PANEL.pid = pid; SR_PANEL.loading = true; SR_PANEL.error = '';
   if (SR_PANEL.data && SR_PANEL.data.periodId !== pid) SR_PANEL.data = null;
   srPaintPanel_();
-  const r = await gasCall_('getReviewState', { periodId: pid });
-  if (seq !== SR_PANEL.seq || !isA || pid !== srCurPid_()) return;
+  const stale = () => seq !== SR_PANEL.seq || !isA || pid !== srCurPid_();
+  let r = await gasCall_('getReviewState', { periodId: pid });
+  // 2026-12-18：混み合っているとき（見るだけの問い合わせ）は、少し待って2回まで自動で読み直す。
+  for (let i = 0; i < 2 && r && r.error === 'busy' && !stale(); i++) {
+    await new Promise(ok => setTimeout(ok, 1500 + Math.random() * 2000));
+    if (!stale()) r = await gasCall_('getReviewState', { periodId: pid });
+  }
+  if (stale()) return;
   SR_PANEL.loading = false;
   if (!r || !r.ok || !r.review || r.review.periodId !== pid) {
     if (r && r.error === 'notice_recovery') { srHoldNotices_(); srRefreshAlerts_(); }
