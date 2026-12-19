@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-Lh14exR6mX7Sjvrv9uIuBEGjdfxRgpH1gqLQ0ZPWCPg='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-KcASpi9RmEHiV1Vdzras6WSceD4bmTr1oNB8aqqetRw='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -1664,7 +1664,7 @@ function calcMonthOT(eid,y,m){
   return Math.round(ot*10)/10;
 }
 // シフト期（y年m月21日〜翌月20日）の残業時間合計
-function calcPeriodOT(eid,y,m){
+function calcPeriodOT(eid,y,m,scale=10){
   let ot=0;
   // 当月21日〜月末
   const dim1=new Date(y,m+1,0).getDate();
@@ -1678,7 +1678,7 @@ function calcPeriodOT(eid,y,m){
     const s=(SHIFTS[eid]||{})[dkey(ny,nm,d)]||{type:'OFF',ot:0};
     if(s.type!=='OFF'&&s.type!=='VAC')ot+=parseFloat(s.ot)||0;
   }
-  return Math.round(ot*10)/10;
+  return Math.round(ot*scale)/scale;
 }
 
 function seedShifts(){
@@ -3170,10 +3170,13 @@ function genOTReqId(){return 'OTR'+String(_orid++).padStart(4,'0');}
 
 // 申請を承認したあとの、その日の残業と期の合計（GAS と同じ計算。2026-12-18）。期は申請の日付で決める
 function otReqResult_(emp,date,shift,hours){
+  const pid=srPidOfDate_(date);
+  // 本人へ返していない勤務を0時間と読み替えない。未確定の本人行も合計は断定しない。
+  if(!pid || !emp || !SHIFT_DATA_READY || (!isA && (srStaffView_(pid)!=='all'||emp.hidden)))return null;
   const c=(SHIFTS[emp.id]||{})[date],round=n=>Math.round(n*100)/100;
   const base=c&&c.type===shift?Number(c.ot)||0:baseOT_(shift,emp);
   const now=c&&c.type!=='OFF'&&c.type!=='VAC'?Number(c.ot)||0:0;
-  const pid=srPidOfDate_(date),cur=calcPeriodOT(emp.id,Number(pid.slice(0,4)),Number(pid.slice(5,7))-1);
+  const cur=calcPeriodOT(emp.id,Number(pid.slice(0,4)),Number(pid.slice(5,7))-1,100);
   return {base,day:round(base+hours),cur,total:round(cur-now+base+hours)};
 }
 function calcOTReqPreview(){
@@ -3187,8 +3190,15 @@ function calcOTReqPreview(){
   if(prev)prev.textContent=`（${dt.getFullYear()}年${dt.getMonth()+1}月${dt.getDate()}日・${dow}）`;
   const tgtId=isA?(document.getElementById('otreq-target')?.value||''):cUser.id;
   const emp=resolveTarget_(tgtId);
-  if(!emp||!mPrev)return;
-  const {base,day,cur:curOT,total:newOT}=otReqResult_(emp,date,document.getElementById('otreq-shift').value,hours);
+  if(!mPrev)return;
+  mPrev.textContent='';
+  if(!emp && isA)return;
+  const result=otReqResult_(emp,date,document.getElementById('otreq-shift').value,hours);
+  if(!result){
+    mPrev.textContent='追加申請 '+hours+'時間。勤務が未公開または確認できないため、当日とこの期の合計は未確定です。社内上限は'+OT_LIMIT+'時間です。承認時に管理者が確認してください。';
+    return;
+  }
+  const {base,day,cur:curOT,total:newOT}=result;
   const lim=OT_LIMIT;
   const color=newOT>lim?'background:var(--rbg);color:var(--r)':newOT>lim*0.9?'background:var(--abg);color:var(--a)':'background:var(--gbg);color:var(--g)';
   mPrev.innerHTML=`<div class="vac-preview" style="${color}">この日の残業: ${base}H ＋ 申請 ${hours}H ＝ <strong>${day}H</strong><br>この期（21日〜20日）の残業: <strong>${curOT}H</strong>　→　申請後: <strong>${newOT}H</strong> / 社内上限${lim}H${newOT>lim?' ⚠ 上限超過':''}</div>`;
@@ -3211,8 +3221,10 @@ async function submitOTReq(){
   const hours=parseFloat(document.getElementById('otreq-hours').value)||0;
   const reason=document.getElementById('otreq-reason').value.trim();
   if(!reason){alert('残業理由を入力してください');return;}
-  const {total:newOT}=otReqResult_(emp,date,shift,hours);
-  if(newOT>OT_LIMIT){
+  const result=otReqResult_(emp,date,shift,hours);
+  if(!result && !confirm('当日とこの期の合計は未確定で、社内上限（'+OT_LIMIT+'時間）を超えるか確認できません。追加'+hours+'時間を申請しますか？'))return;
+  const newOT=result && result.total;
+  if(result && newOT>OT_LIMIT){
     if(!confirm(`社内上限(${OT_LIMIT}H)を超えます（申請後${newOT}H）。申請しますか？`))return;
   }
   // 重複チェック
@@ -3232,10 +3244,16 @@ async function submitOTReq(){
 管理者の承認をお待ちください。` + '\n' + notificationSummary_(cres.notification).text);
 }
 async function approveOTReq(id){
-  const req=OT_REQUESTS.find(r=>r.id===id);if(!req||req.status!=='pending')return;
-  const note=prompt('承認コメント（任意）','');
+  const req=OT_REQUESTS.find(r=>r.id===id);if(!isA||!req||req.status!=='pending')return;
+  // 画面で見た見込みと、承認のロック内で再計算した値が一致した場合だけ確定する。
+  const emp=resolveTarget_(req.eid)||{id:req.eid};
+  const otExpected=otReqResult_(emp,req.date,req.shift,Number(req.hours));
+  if(!otExpected){alert('勤務表と対象日を確認できません。同期してから承認してください。');return;}
+  const {day,cur,total}=otExpected;
+  const info=req.date+' の承認後の残業は'+day+'時間です。\nこの期の合計は'+cur+'時間 → '+total+'時間（社内上限'+OT_LIMIT+'時間）。';
+  const note=prompt(info+(total>OT_LIMIT?'\n⚠ 社内上限を超えます。内容を確認してください。':'')+'\n承認コメント（任意）','');
   if(note===null)return;
-  const dres=await gasCall_('decideRequest',{id:req.id,decision:'approved',reviewNote:note||'',baseVersion:req.version});
+  const dres=await gasCall_('decideRequest',{id:req.id,decision:'approved',reviewNote:note||'',baseVersion:req.version,otExpected});
   if(!dres||!dres.ok){ if(dres&&dres.conflict){await reloadReqsAndRender_();alert('他の端末で更新されました。最新の状態に更新しました。');} else {alert('承認に失敗しました'+(dres&&dres.message?'\n'+dres.message:''));} return; }
   syncReq_(req,dres.request);
   // シフトの残業時間への反映は、サーバーが承認と同時に保存済み。
@@ -4218,7 +4236,7 @@ async function reloadReqsAndRender_() {
 //   ・GAS でチェックを始めていない（review.active が無い）ときは、今までどおりの動き。
 let REVIEW = { active: false };
 // 勤務表に反映した版。確認パネルだけを読み直しても進めない。
-let SR_TABLE_STAMP_ = '';
+let SR_TABLE_STAMP_ = '', SHIFT_CAL_STAMP_ = '';
 const srPastedCells_ = new Map();
 let SR_SYNCING_TABLE_ = false;
 let cRole = '';
@@ -4311,7 +4329,9 @@ function srMyNoticeHtml_(onSh) {
     const pid = String(n.periodId), lb = escapeHtml(srPidLabel_(pid));
     const what = n.kind === 'changed' ? `${lb}のシフトが更新されました${n.at ? '（' + escapeHtml(srTs_(n.at)) + '）' : ''}。` : `${lb}のシフトが公開されました。`;
     let act;
-    if (onSh && srCurPid_() === pid) act = `<span>内容を見たら［確認しました］を押してください。</span><button type="button" class="btn pri sm" data-my-ack="${escapeAttr(pid)}"${SR_ACK_BUSY_ || !SR_SEEN_AT_ ? ' disabled' : ''}>✔ 確認しました</button>`;
+    if (onSh && srCurPid_() === pid && !visEmps().some(srIsMe_))
+      act = '<span>本人の勤務行を表示してから確認してください。部署の絞り込みや非表示の設定を確認してください。</span>';
+    else if (onSh && srCurPid_() === pid) act = `<span>内容を見たら［確認しました］を押してください。</span><button type="button" class="btn pri sm" data-my-ack="${escapeAttr(pid)}"${SR_ACK_BUSY_ || !SR_SEEN_AT_ ? ' disabled' : ''}>✔ 確認しました</button>`;
     else act = `<button type="button" class="btn sm" data-my-show="${escapeAttr(pid)}">${onSh ? 'この期を表示する' : 'シフト表で見る'}</button>`;
     h += `<div class="al ai my-n" data-my-notice="${escapeAttr(pid)}">📢 <strong>${what}</strong>${act}</div>`;
   });
@@ -4346,6 +4366,12 @@ function srShowNoticePeriod_(pid) {
 async function srAckMyNotice_(pid, btn) {
   if (SR_ACK_BUSY_) return;
   if (!SR_SEEN_AT_ || srCurPid_() !== pid) { shToast_('その期のシフトを表示してから押してください。', true); return; }
+  const ownRow = Array.from(document.querySelectorAll('#stbl tbody tr[data-eid]')).some(row =>
+    cUser && row.dataset.eid === String(cUser.id) && row.getClientRects().length > 0);
+  if (!ownRow || !visEmps().some(srIsMe_) || !srMyList_('notices').some(n => n.periodId === pid)) {
+    shToast_('本人の勤務を表示してから確認してください。', true);
+    return;
+  }
   SR_ACK_BUSY_ = true;
   if (btn) btn.disabled = true;
   let r = null;
@@ -4358,7 +4384,7 @@ async function srAckMyNotice_(pid, btn) {
     return;
   }
   if (r && r.error === 'notice_recovery') { srHoldNotices_(); srRefreshAlerts_(); }
-  if (r && r.error === 'changed_after_load') {
+  if (r && (r.error === 'changed_after_load' || r.error === 'not_visible')) {
     await manualSyncSheet();   // 最新を読み込む（お知らせ・読み込んだ時刻も新しくなる）
     shToast_(r.message, true);
     return;
@@ -4401,7 +4427,7 @@ function srResetReview_() {
   document.getElementById('db-decision-checks')?.replaceChildren();
   document.getElementById('db-legacy')?.replaceChildren();
   document.getElementById('sh-legacy')?.replaceChildren();
-  REVIEW = { active: false }; cRole = ''; SR_TABLE_STAMP_ = ''; SR_SYNCING_TABLE_ = false;
+  REVIEW = { active: false }; cRole = ''; SR_TABLE_STAMP_ = ''; SHIFT_CAL_STAMP_ = ''; SR_SYNCING_TABLE_ = false;
   SR_PANEL.seq++; SR_PANEL.data = null; SR_PANEL.pid = ''; SR_PANEL.loading = false; SR_PANEL.busy = false; SR_PANEL.busyAct = ''; SR_PANEL.msg = ''; SR_PANEL.warn = ''; SR_PANEL.saveFailed = false;
   SR_PANEL.draft = { pid: '', seq: -1, judge: {}, comment: '', planned: null, base: null, seen: null };
 }
@@ -4740,15 +4766,15 @@ function srDeployHtml_(d, mode) {
   let h = `<div id="sr-deploy-box"><div class="sr-sub">${mode === 'lw' ? '従業員への公開の通知' : '従業員への展開（ポータル・シフトの画面で本人が［確認しました］）'}</div>`;
   h += `<div class="al ${all ? 'aok' : 'aw'}" id="sr-deploy">${all ? '✓ 全員に展開できました。' : '📢 展開の途中です。'}確認済み ${done}/${d.total}人・確認待ち ${wait}人・個別に連絡が必要 ${con}人</div>`;
   if (wait) h += `<div class="sr-muted" id="sr-deploy-waiting">確認待ち：${names(d.waiting)}</div>`;
-  if (con) h += `<div class="sr-muted" id="sr-deploy-contact">個別に連絡が必要（ポータルに入れない人）：${names(d.contact)}。伝えたら、下の「通知の状況」で「個別に連絡した」を押してください。</div>`;
+  if (con) h += `<div class="sr-muted" id="sr-deploy-contact">個別に連絡が必要（非表示中の勤務変更・未連携など）：${names(d.contact)}。伝えたら、下の「通知の状況」で「個別に連絡した」を押してください。</div>`;
   if (done) h += `<details class="sr-det"><summary>確認済みの人（${done}人）</summary><div class="sr-muted" id="sr-deploy-done">${names(d.done)}</div></details>`;
   return h + '</div>';
 }
 // 通知の状況（宛先ごと）。送信成功は「送信成功（試験：送らない設定）」と「届いていたと確認」を含めて数える
 const SR_N_GROUP_ = [['送信成功', ['sent', 'dry', 'confirmed']], ['送信失敗', ['failed']], ['未送信', ['queued']], ['送信中', ['sending']],
-  ['結果不明', ['unknown']], ['個別に連絡が必要', ['unlinked', 'nolw']], ['個別に連絡済み', ['manual']], ['取りやめ', ['cancelled']],
+  ['結果不明', ['unknown']], ['個別に連絡が必要', ['unlinked', 'nolw', 'recontact']], ['個別に連絡済み', ['manual']], ['取りやめ', ['cancelled']],
   ['未処理（公開の確定待ち）', ['held']], ['ポータルで確認待ち', ['portal']], ['本人が確認済み', ['acked']]];
-const SR_N_CLS_ = { sent: 'bg-g', dry: 'bg-g', confirmed: 'bg-g', manual: 'bg-b', failed: 'bg-r', unknown: 'bg-r', unlinked: 'bg-r', nolw: 'bg-r', queued: 'bg-a', sending: 'bg-a', cancelled: 'bg-gray', held: 'bg-r', portal: 'bg-a', acked: 'bg-g' };
+const SR_N_CLS_ = { sent: 'bg-g', dry: 'bg-g', confirmed: 'bg-g', manual: 'bg-b', failed: 'bg-r', unknown: 'bg-r', recontact: 'bg-r', unlinked: 'bg-r', nolw: 'bg-r', queued: 'bg-a', sending: 'bg-a', cancelled: 'bg-gray', held: 'bg-r', portal: 'bg-a', acked: 'bg-g' };
 function srNotifyHtml_(v, dis) {
   const jobs = ((v.notify && v.notify.jobs) || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   if (!jobs.length) return '';
@@ -4757,7 +4783,7 @@ function srNotifyHtml_(v, dis) {
     const c = j.counts || {}, rows = j.rows || [];
     const unit = rows.some(r => r.eid === '*') ? '件' : '人';
     const parts = SR_N_GROUP_.map(([lab, sts]) => [lab, sts.reduce((n, s) => n + (c[s] || 0), 0)]).filter(x => x[1] > 0).map(x => `${x[0]} ${x[1]}${unit}`);
-    const issues = rows.filter(r => ['failed', 'queued', 'sending', 'unknown', 'unlinked', 'nolw', 'held'].indexOf(r.status) >= 0);
+    const issues = rows.filter(r => ['failed', 'queued', 'sending', 'unknown', 'unlinked', 'nolw', 'recontact', 'held'].indexOf(r.status) >= 0);
     const canResend = (c.failed || 0) + (c.queued || 0) > 0;
     h += `<div class="sr-job" data-sr-job="${escapeAttr(j.jobId)}"><div class="sr-row"><strong>${escapeHtml(j.kindLabel || j.kind)}</strong><span class="sr-muted">${escapeHtml(srTs_(j.createdAt))}</span><span class="sr-counts">${escapeHtml(parts.join('・'))}</span>`;
     if (canResend) h += `<button type="button" class="btn sm pri" data-sr-action="resend" data-job="${escapeAttr(j.jobId)}"${dis}>未送信・送信失敗の人に送る</button>`;
@@ -4767,7 +4793,7 @@ function srNotifyHtml_(v, dis) {
       const da = `data-row="${escapeAttr(r.id)}" data-job="${escapeAttr(j.jobId)}" data-name="${escapeAttr(r.name || '')}"`;
       let b = '';
       if (r.status === 'unknown') b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="confirmed" ${da}${dis}>届いていた</button><button type="button" class="btn sm" data-sr-action="resolve" data-res="requeue" ${da}${dis}>送り直す</button>`;
-      if (['unknown', 'failed', 'unlinked', 'nolw', 'queued', 'portal'].indexOf(r.status) >= 0) b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="manual" ${da}${dis}>個別に連絡した</button>`;
+      if (['unknown', 'failed', 'unlinked', 'nolw', 'queued', 'portal', 'recontact'].indexOf(r.status) >= 0) b += `<button type="button" class="btn sm" data-sr-action="resolve" data-res="manual" ${da}${dis}>個別に連絡した</button>`;
       return `<tr data-sr-status="${escapeAttr(r.status)}"><td>${escapeHtml(r.name || r.eid)}</td><td><span class="badge ${SR_N_CLS_[r.status] || 'bg-gray'}">${escapeHtml(r.label || r.status)}</span></td><td>${escapeHtml(srTs_(r.lastAt))}${r.lastByName ? '・' + escapeHtml(r.lastByName) : ''}</td><td>${escapeHtml(r.note || '')}</td><td class="sr-btns">${b}</td></tr>`;
     };
     const thead = '<thead><tr><th>宛先</th><th>状態</th><th>最後の操作</th><th>メモ</th><th></th></tr></thead>';
@@ -5408,7 +5434,9 @@ function buildPatch_(base, cur) {
       upsert.push(change);
     }
   });
-  return { shifts, cal, emps: { remove, upsert }, tableStamp: SR_TABLE_STAMP_ };
+  const patch = { shifts, cal, emps: { remove, upsert }, tableStamp: SR_TABLE_STAMP_ };
+  if (cal.length) patch.calendarStamp = SHIFT_CAL_STAMP_;
+  return patch;
 }
 
 // ══ 同期ログ管理 ══
@@ -5536,6 +5564,47 @@ function showLeaveConflicts_(patch, conflicts) {
   else { showSyncBadge('loaded'); hideDataGate_(); }
   alert(message);
 }
+// 競合した入力を無断で破棄しない。他の未保存の入力は保持し、利用者が選んだときだけ休日を読み直す。
+function showCalendarConflict_(message) {
+  clearTimeout(_saveTimer); _saveTimer = null;
+  _dirty = true;
+  showSyncBadge('error');
+  showDataNotReadyBanner_(false);
+  const el = document.getElementById('data-gate-banner');
+  el.textContent = message + ' 未保存の入力は残っています。休日の入力を控え、カレンダーだけ読み直してください。';
+  const btn = document.createElement('button'), session = AUTH_TOKEN, base = _base;
+  btn.type = 'button';
+  btn.textContent = 'カレンダーだけ読み直す';
+  el.style.background = '#fce8e8'; el.style.color = '#b53030';
+  btn.addEventListener('click', async () => {
+    if (btn.disabled || _saving || session !== AUTH_TOKEN || base !== _base) return;
+    if (!confirm('この画面で未保存の休日設定をすべて破棄して、最新のカレンダーを読み直します。勤務・名簿の未保存入力は残ります。続けますか？')) return;
+    const revision = _dataRevision;
+    btn.disabled = true;
+    const fresh = await gasCall_('loadShiftData', {});
+    btn.disabled = false;
+    if (session !== AUTH_TOKEN || base !== _base || revision !== _dataRevision || _saving || !btn.isConnected) return;
+    let cal;
+    try { cal = JSON.parse(fresh.data.calSpecial); } catch (e) { cal = null; }
+    if (!fresh || !fresh.ok || !/^[0-9a-f]{64}$/.test(fresh.calendarStamp || '') ||
+        !cal || typeof cal !== 'object' || Array.isArray(cal) ||
+        !Object.keys(cal).every(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && ['company-hol','sat-work'].includes(cal[k]))) {
+      alert('最新のカレンダーを確認できませんでした。入力は残しています。'); return;
+    }
+    Object.keys(CAL_SPECIAL).forEach(k => delete CAL_SPECIAL[k]);
+    Object.assign(CAL_SPECIAL,cal);
+    _base.calSpecial = cal;
+    SHIFT_CAL_STAMP_ = fresh.calendarStamp;
+    SR_TABLE_STAMP_ = '';
+    _dataRevision++;
+    _dirty = !!_pendingLinks.length || !srPatchEmpty_(buildPatch_(_base,snapshot_()));
+    persistData(); rCal(); rSh(); rDB();
+    if (_dirty) { showSyncBadge('pending'); showUnsavedBanner_('カレンダーを読み直しました。ほかの未保存の入力を確認してください。'); }
+    else { showSyncBadge('loaded'); hideDataGate_(); }
+  });
+  el.appendChild(btn);
+}
+
 async function saveToSheet() {
   if (!GAS_URL_SHIFT) { console.warn('[saveToSheet] GAS_URL_SHIFT未設定'); return false; }
   clearTimeout(_saveTimer); _saveTimer = null; // 直接呼ばれた場合も予約分を残さない（二重送信防止）
@@ -5584,6 +5653,10 @@ async function saveToSheet() {
     //   申請は1件単位API(createRequest/decideRequest/…)でその都度サーバーへ保存される。
     const r = await gasCall_('saveShiftPatch', { patch: patch });
     if (AUTH_TOKEN !== token) return false; // 別セッションに切り替わった後の応答は反映しない
+    if (r && r.error === 'calendar_conflict') {
+      showCalendarConflict_(r.message);
+      return false;
+    }
     if (r && r.error === 'leave_conflict' && Array.isArray(r.conflicts) && r.conflicts.length) {
       showLeaveConflicts_(patch, r.conflicts);
       return false;
@@ -5595,6 +5668,14 @@ async function saveToSheet() {
     const allOk = !!(r && r.ok === true);
     if (allOk) {
       _base = sent;
+      if (patch.cal.length) {
+        // 再送の間に別の日の訂正があれば、見ていないカレンダーに新しい版だけを付けない。
+        const actual = r.replayedCalendar, expected = sent.calSpecial;
+        const same = actual === undefined || (actual && typeof actual === 'object' && !Array.isArray(actual) &&
+          Object.keys(expected).length === Object.keys(actual).length &&
+          Object.keys(expected).every(k => expected[k] === actual[k]));
+        SHIFT_CAL_STAMP_ = same && r.calendarStamp ? r.calendarStamp : '';
+      }
       const oldStamp = SR_TABLE_STAMP_;
       SR_TABLE_STAMP_ = r.tableStamp || '';
       if (SR_PANEL.data && SR_PANEL.data.tableStamp === oldStamp && SR_TABLE_STAMP_)
@@ -5721,6 +5802,7 @@ async function loadFromSheet() {
     SHIFT_DATA_READY = true;
     srPastedCells_.clear();
     SR_TABLE_STAMP_ = isA && REVIEW.active ? (REVIEW.tableStamp || '') : '';
+    SHIFT_CAL_STAMP_ = isA ? (result.calendarStamp || '') : '';
     SR_SEEN_AT_ = (REVIEW && !REVIEW.noticePending && REVIEW.active && typeof REVIEW.loadedAt === 'string') ? REVIEW.loadedAt : '';   // 2026-12-15：［確認しました］で送る
     showSyncBadge('loaded');
     addSyncLogEntry('読込', true);
