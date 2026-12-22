@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-QopNxRJyvtK3/AC8PW4REf7Ia4n5kZAUG8VZ9Eg+OiE=' 'sha256-rRWxLBkIMhV5UVsLcGQf6wKo2muSj9qT14dKdnNW2RE='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://translate.googleapis.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-QopNxRJyvtK3/AC8PW4REf7Ia4n5kZAUG8VZ9Eg+OiE=' 'sha256-DsRDuSzTt9of5W5dszS6kWuS0/Le1uLjQGH0Tz0mO8Y='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com https://translate.googleapis.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { closeTab()
@@ -560,6 +560,16 @@ function decodeTokenClaims_(t) {
   }
 })();
 
+// ★2026-12-22 役割ごとの見せ方。GAS（ACTION_ROLES）が断る機能を画面から呼ぶと、GAS の返事がログイン切れと同じ形なので
+//   入場券が消えてしまう（一般の人が詳細と作業者コメントを使えなかった原因）→ 使えない機能は、はじめから呼ばない・出さない。
+//   許すかどうかを決めるのは今までどおり GAS（ここは見た目だけ）。
+const LEADER_ROLES = ['leader', 'admin', 'master'], ADMIN_ROLES = ['admin', 'master'];
+function lacksRole_(roles) { return !!currentUser && roles.indexOf(currentUser.role) < 0; }
+function showStaffView_() {   // 一般の人：自分の記録の確認だけ
+  ['tab-btn-input', 'tab-btn-coverage'].forEach(id => document.getElementById(id).classList.add('hid'));
+  switchTab('history');
+}
+
 function renderTopbar() {
   document.getElementById('disp-name').textContent = currentUser ? currentUser.name : '未ログイン(単独プレビュー)';
   document.getElementById('disp-role').textContent = currentUser ? currentUser.role : '';
@@ -657,6 +667,7 @@ function goToRecordDetail(id) {
 }
 
 function loadCoverageStats() {
+  if (lacksRole_(LEADER_ROLES)) { showToast('巡回バランスはリーダー以上が使えます', ''); return; }
   const tbody = document.getElementById('coverage-tbody');
   tbody.innerHTML = '<tr><td colspan="5" class="hist-empty">読み込み中...</td></tr>';
   document.getElementById('inspector-summary').innerHTML = '<div class="hist-empty">読み込み中...</div>';
@@ -758,6 +769,7 @@ function loadCoverageStats() {
 }
 
 function toggleExcluded(id, name, excluded) {
+  if (lacksRole_(ADMIN_ROLES)) { showToast('対象外の設定は管理者が使えます', ''); return; }
   gasPost('setWorkerExcluded', { id, name, excluded })
     .then(res => {
       if (res && res.ok) {
@@ -1017,6 +1029,7 @@ function notificationSummary_(notification) {
 }
 
 function saveRecord() {
+  if (lacksRole_(LEADER_ROLES)) { showToast('点検の保存はリーダー以上が使えます', ''); return; }
   if (!document.getElementById('f-date').value) {
     showToast('巡回日時を入力してください', 'error'); return;
   }
@@ -1188,11 +1201,15 @@ function loadHistoryFromServer() {
 
 // init
 renderTopbar();
-loadEmployeeMaster();
-loadProductMaster();
 renderSections();
 document.getElementById('f-date').value = new Date().toISOString().slice(0, 10);
-loadHistoryFromServer();
+if (lacksRole_(LEADER_ROLES)) {
+  showStaffView_();   // 名簿と品番の候補は点検入力だけで使う → 一般の人では読まない
+} else {
+  loadEmployeeMaster();
+  loadProductMaster();
+  loadHistoryFromServer();
+}
 </script>
 </body>
 </html>
