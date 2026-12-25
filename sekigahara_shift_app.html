@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-KcASpi9RmEHiV1Vdzras6WSceD4bmTr1oNB8aqqetRw='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-v3OcvMR0CtZMc83ZwzuPg6GolpYocbRVfGk09kx/eIg='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -398,6 +398,17 @@ body.app-loading{visibility:hidden}
 .leg{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
 .li{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--tx2)}
 .ld{width:9px;height:9px;border-radius:2px}
+/* 2026-12-25 勤務の時間：上の区分のボタンと、押すと出る小さい窓 */
+.li.tm{font-family:inherit;font-size:12px;color:var(--tx);min-height:30px;padding:3px 8px;border:1px solid var(--bd2);border-radius:6px;background:var(--sf);cursor:pointer}
+.li.tm .ld{width:12px;height:12px}
+.li.tm.tmsel,.sc.tmsel{outline:2px solid var(--ac);outline-offset:1px}
+.sc:not([data-shift-drag]){cursor:pointer}
+.tmp{position:fixed;left:0;top:0;z-index:250;box-sizing:border-box;width:max-content;max-width:min(300px,calc(100vw - 16px));padding:10px 38px 10px 12px;border:1px solid var(--bd2);border-radius:8px;background:var(--sf);color:var(--tx);box-shadow:0 4px 14px rgba(0,0,0,.22);line-height:1.5;visibility:hidden}
+.tmp.on{visibility:visible}
+.tmp-h{font-size:12px;color:var(--tx2)}
+.tmp-t{font-size:20px;font-weight:700}
+.tmp-n{font-size:12px;color:var(--tx2)}
+.tmp-x{position:absolute;right:2px;top:2px;width:32px;height:32px;border:0;background:none;color:var(--tx2);font-size:18px;line-height:1;cursor:pointer}
 .kbh{font-size:10px;color:var(--tx3);margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
 .kk{display:inline-block;background:#e5eaf2;border:1px solid #b0bece;border-radius:3px;padding:1px 5px;font-size:9px;color:var(--tx2)}
 
@@ -724,17 +735,18 @@ tr.ro-over td{box-shadow:inset 0 2px 0 var(--b)}
       <div class="sh-tools hid" id="sh-tools"></div>
       <div class="sh-toast" id="sh-toast" role="status" aria-live="polite"></div>
       <div class="leg">
-        <div class="li"><div class="ld sA"></div>A勤</div><div class="li"><div class="ld sB"></div>B勤</div>
-        <div class="li"><div class="ld sC"></div>C勤</div><div class="li"><div class="ld sD"></div>D勤</div>
-        <div class="li"><div class="ld sE"></div>E勤</div><div class="li"><div class="ld sF"></div>F勤</div>
-        <div class="li"><div class="ld sG"></div>G勤</div><div class="li"><div class="ld sH"></div>H勤</div>
-        <div class="li"><div class="ld sX"></div>X勤</div><div class="li"><div class="ld sJ"></div>J勤</div>
-        <div class="li"><div class="ld sP"></div>P勤</div>
+        <button type="button" class="li tm" data-shift-time="A"><span class="ld sA"></span>A勤</button><button type="button" class="li tm" data-shift-time="B"><span class="ld sB"></span>B勤</button>
+        <button type="button" class="li tm" data-shift-time="C"><span class="ld sC"></span>C勤</button><button type="button" class="li tm" data-shift-time="D"><span class="ld sD"></span>D勤</button>
+        <button type="button" class="li tm" data-shift-time="E"><span class="ld sE"></span>E勤</button><button type="button" class="li tm" data-shift-time="F"><span class="ld sF"></span>F勤</button>
+        <button type="button" class="li tm" data-shift-time="G"><span class="ld sG"></span>G勤</button><button type="button" class="li tm" data-shift-time="H"><span class="ld sH"></span>H勤</button>
+        <button type="button" class="li tm" data-shift-time="X"><span class="ld sX"></span>X勤</button><button type="button" class="li tm" data-shift-time="J"><span class="ld sJ"></span>J勤</button>
+        <button type="button" class="li tm" data-shift-time="P"><span class="ld sP"></span>P勤</button>
         <div class="li"><div class="ld sOFF"></div>休</div><div class="li"><div class="ld sVAC"></div>有給</div>
         <div class="li"><div class="ld sHW"></div>休出</div>
         <div class="li"><div class="ld" style="background:#e3f6ed;border:1px solid #0b7a3d"></div>土曜出勤日</div>
-        <span id="sh-hint-txt" style="font-size:10px;color:var(--tx3);margin-left:4px"></span>
+        <span id="sh-hint-txt" style="font-size:11px;color:var(--tx2);margin-left:4px"></span>
       </div>
+      <div class="tmp" id="tmp"><div role="status" aria-live="polite"><div class="tmp-h" id="tmp-h"></div><div class="tmp-t" id="tmp-t"></div><div class="tmp-n" id="tmp-n"></div></div><button type="button" class="tmp-x" data-tm-close="1" aria-label="閉じる">×</button></div>
       <div class="shw-bar hid" id="shw"></div>
       <div class="stw"><table class="stbl" id="stbl"></table></div>
       <div class="kbh" id="kbh" style="display:none">
@@ -1784,7 +1796,7 @@ function launch(){
   const rb=document.getElementById('rbg');rb.textContent=isA?'管理者':'従業員';rb.className='rbg '+(isA?'ra':'rs');
   document.querySelectorAll('.ao').forEach(el=>el.style.display=isA?'':'none');
   document.getElementById('kbh').style.display=isA?'flex':'none';
-  document.getElementById('sh-hint-txt').textContent=isA?'Shiftクリック:複数選択 / ドラッグ:入替':'閲覧のみ（編集は管理者）';
+  document.getElementById('sh-hint-txt').textContent=isA?'Shiftクリック:複数選択 / ドラッグ:入替 / 上のA勤などを押す:勤務時間':'マスか、上のA勤などを押すと勤務時間が出ます（編集は管理者）';
   sp('db',document.querySelector('.nt.on'));
   rDB();rSh();rEmp();rPL();rVreq();rOTReq();rHReq();rOT();rCal();rSt();setupKB();buildBulkSelect();
   restoreSyncLog(); // ログ復元
@@ -1866,12 +1878,13 @@ function rDB(){
     const s=(SHIFTS[e.id]||{})[k]||{type:'OFF',ot:0};
     const st=SHIFT_DEF[s.type]||SHIFT_DEF.OFF;
     const w=s.type!=='OFF'&&s.type!=='VAC';if(w)wk++;
+    const ti=shiftTimeInfo_(s,e);   // 2026-12-25：勤務の時間も出す
     const oStr=s.ot>0?` <span style="font-size:9px;background:#fff7db;color:#b07000;padding:1px 4px;border-radius:3px">残業${escapeHtml(s.ot)}H</span>`:'';
     const isMe=cUser&&String(e.id)===String(cUser.id);
     h+=`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--bd)${isMe?';background:#fffbea;border-radius:4px;padding:5px 6px':''}">
       <div style="width:28px;height:28px;border-radius:50%;background:var(--bbg);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--b);flex-shrink:0">${escapeHtml(e.name.charAt(0))}</div>
       <div style="flex:1"><div style="font-size:12px;font-weight:600">${escapeHtml(e.name)}${isMe?' <span style="font-size:9px;background:#e8a020;color:#fff;padding:1px 5px;border-radius:3px">あなた</span>':''}</div><div style="font-size:10px;color:var(--tx2)">${escapeHtml(e.dept)}</div></div>
-      <span class="badge bg-b ${st.cls}" style="font-size:10px">${st.lb}勤</span>${oStr}
+      <div style="text-align:right;flex-shrink:0"><div><span class="badge bg-b ${st.cls}" style="font-size:10px">${st.lb}勤</span>${oStr}</div>${w&&ti.time?`<div class="tsh-t" style="font-size:11px;color:var(--tx2);margin-top:2px">${escapeHtml(ti.time)}</div>`:''}</div>
     </div>`;
   });
   document.getElementById('tsh').innerHTML=h||'<div style="font-size:12px;color:var(--tx2)">データなし</div>';
@@ -2076,6 +2089,7 @@ function chM(dir){
 }
 
 function rSh(){
+  hideShiftTime_();   // 2026-12-25：表を描き直すと、押したマスが無くなる
   rShNotice_();
   document.getElementById('mlbl').textContent=shiftPeriodLabel();
   const allDays=shiftPeriod();
@@ -2205,9 +2219,70 @@ function buildSum(emps,days,tdk){
   return r;
 }
 
+// ══ 勤務の時間を見る（2026-12-25・見るだけ） ══
+//   ・一般とリーダーはシフト表のマス、全員が表の上の A勤〜P勤 を押せる。管理者のマスは今までどおり編集の小窓
+//   ・時間は SHIFT_DEF と、マスに入っている個別の時間（P勤・パート・休日出勤）だけから出す。
+//     残業の数から終わりの時間は計算しない（残業を足しても終わりの時間は延びない決まり。2026-12-19）
+function tmHM_(v){const m=/^(\d{1,2}):(\d{2})/.exec(String(v||''));return m?{t:Number(m[1])+':'+m[2],n:Number(m[1])*60+Number(m[2])}:null;}
+function tmRange_(a,b){const s=tmHM_(a),e=tmHM_(b);return s&&e?`${s.t}〜${e.n<=s.n?'翌':''}${e.t}`:'';}
+// 1マス分の勤務の名前・時間・ひとこと。時間が分からないときは time を空にする（勝手に決めない）
+function shiftTimeInfo_(s,emp){
+  if(!s||s.type==='OFF')return {name:'休み',time:'',note:s?'':'勤務は入っていません'};
+  if(s.type==='VAC')return {name:'有給',time:'',note:''};
+  const st=SHIFT_DEF[s.type];
+  if(!st)return {name:'',time:'',note:'管理者に確認してください'};
+  const ot=Number(s.ot)||0,name=s.type==='HOL-W'?'休日出勤':s.type+'勤';
+  if(s.type==='P'||isPT(emp)){   // マスに出ている時間と同じ決め方（buildRow）
+    return {name,time:tmRange_(s.start||emp?.ptStart||'09:00',s.end||emp?.ptEnd||'15:00'),note:ot?`残業${ot}時間`:''};
+  }
+  if(s.type==='HOL-W'){
+    const t=tmRange_(s.start,s.end);
+    return {name,time:t,note:[t?'':'時間は入っていません。管理者に確認してください。',ot?`残業${ot}時間`:''].join('')};
+  }
+  const base=st.ot||0,usual=`ふだんの${name}は${base?base+'時間':'残業なし'}`;
+  const note=ot===base?(base?`残業${base}時間を含む`:'残業なし'):ot?`残業は${ot}時間の予定（${usual}）`:`残業の時間は入っていません（${usual}）`;
+  return {name,time:st.time,note};
+}
+function hideShiftTime_(){
+  const p=document.getElementById('tmp');if(!p||!p.classList.contains('on'))return;
+  p.classList.remove('on');document.querySelectorAll('.tmsel').forEach(x=>x.classList.remove('tmsel'));
+}
+function showShiftTime_(el,head,big,note){
+  hideShiftTime_();
+  const p=document.getElementById('tmp');
+  document.getElementById('tmp-h').textContent=head;
+  document.getElementById('tmp-t').textContent=big;
+  document.getElementById('tmp-n').textContent=note;
+  // 押した所のすぐ下に出す。下に入らなければ上。画面の外へはみ出さない
+  const r=el.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight,vw=document.documentElement.clientWidth,vh=window.innerHeight;
+  const x=Math.max(8,Math.min(r.left+r.width/2-w/2,vw-w-8));
+  const y=r.bottom+8+h<=vh-8?r.bottom+8:Math.max(8,r.top-8-h);
+  p.style.left=Math.round(x)+'px';p.style.top=Math.round(y)+'px';
+  el.classList.add('tmsel');p.classList.add('on');
+}
+document.addEventListener('click',ev=>{
+  const t=ev.target;if(!t||!t.closest)return;
+  if(t.closest('#tmp')&&!t.closest('[data-tm-close]'))return;
+  const k=t.closest('[data-shift-time]'),c=isA?null:t.closest('.sc[data-eid][data-dk]'),el=k||c;
+  if(!el||el.classList.contains('tmsel')){hideShiftTime_();return;}   // ほかの所か、同じ所をもう一度押したら閉じる
+  if(k){
+    const type=k.dataset.shiftTime;
+    if(type==='P')showShiftTime_(k,'P勤','人ごとに違います','マスに時間が出ています');
+    else{const i=shiftTimeInfo_({type,ot:SHIFT_DEF[type].ot||0},null);showShiftTime_(k,i.name,i.time,i.note);}
+    return;
+  }
+  const emp=EMPLOYEES.find(x=>String(x.id)===c.dataset.eid),dk=c.dataset.dk,[y,m,d]=dk.split('-').map(Number);
+  const i=shiftTimeInfo_((SHIFTS[c.dataset.eid]||{})[dk],emp);
+  showShiftTime_(c,`${emp?emp.name:''}　${m}/${d}（${'日月火水木金土'[new Date(y,m-1,d).getDay()]}）${i.time?'　'+i.name:''}`,i.time||i.name,i.note);
+});
+// 表や画面を動かしたら閉じる（押した所とずれるため）
+document.addEventListener('scroll',hideShiftTime_,true);
+window.addEventListener('resize',hideShiftTime_);
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')hideShiftTime_();});
+
 // ══ CELL CLICK ══
 function onCell(ev,eid,dk){
-  if(!isA){return;} // 従業員は閲覧のみ（クリック不可）
+  if(!isA){return;} // 従業員は閲覧のみ（編集の小窓は出さない。勤務の時間は下の「勤務の時間を見る」で出す）
   if(reorder_){shToolsMsg_('並べ替え中です。［完了］か［やめる］を押してから勤務を直してください。',true);return;}
   if(ev.shiftKey){
     const k=eid+'|'+dk;
