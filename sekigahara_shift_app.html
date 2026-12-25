@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-v3OcvMR0CtZMc83ZwzuPg6GolpYocbRVfGk09kx/eIg='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-HCUm991b1I6IJA5aMSbxaFQ/xTfFauYPlK6wuaxKsyw=' 'sha256-Dxvc9Tv+EBBxzEtTmItC86F7MOZ1dIMUr1GTg97T+MY='; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { manualSyncSheet()
@@ -1879,12 +1879,13 @@ function rDB(){
     const st=SHIFT_DEF[s.type]||SHIFT_DEF.OFF;
     const w=s.type!=='OFF'&&s.type!=='VAC';if(w)wk++;
     const ti=shiftTimeInfo_(s,e);   // 2026-12-25：勤務の時間も出す
+    const lb=st===SHIFT_DEF.OFF?'休み':s.type==='VAC'||s.type==='HOL-W'?st.lb:st.lb+'勤';   // 「休勤」「有給勤」と出さない
     const oStr=s.ot>0?` <span style="font-size:9px;background:#fff7db;color:#b07000;padding:1px 4px;border-radius:3px">残業${escapeHtml(s.ot)}H</span>`:'';
     const isMe=cUser&&String(e.id)===String(cUser.id);
     h+=`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--bd)${isMe?';background:#fffbea;border-radius:4px;padding:5px 6px':''}">
       <div style="width:28px;height:28px;border-radius:50%;background:var(--bbg);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--b);flex-shrink:0">${escapeHtml(e.name.charAt(0))}</div>
       <div style="flex:1"><div style="font-size:12px;font-weight:600">${escapeHtml(e.name)}${isMe?' <span style="font-size:9px;background:#e8a020;color:#fff;padding:1px 5px;border-radius:3px">あなた</span>':''}</div><div style="font-size:10px;color:var(--tx2)">${escapeHtml(e.dept)}</div></div>
-      <div style="text-align:right;flex-shrink:0"><div><span class="badge bg-b ${st.cls}" style="font-size:10px">${st.lb}勤</span>${oStr}</div>${w&&ti.time?`<div class="tsh-t" style="font-size:11px;color:var(--tx2);margin-top:2px">${escapeHtml(ti.time)}</div>`:''}</div>
+      <div style="text-align:right;flex-shrink:0"><div><span class="badge bg-b ${st.cls}" style="font-size:10px">${escapeHtml(lb)}</span>${oStr}</div>${w&&ti.time?`<div class="tsh-t" style="font-size:11px;color:var(--tx2);margin-top:2px">${escapeHtml(ti.time)}</div>`:''}</div>
     </div>`;
   });
   document.getElementById('tsh').innerHTML=h||'<div style="font-size:12px;color:var(--tx2)">データなし</div>';
