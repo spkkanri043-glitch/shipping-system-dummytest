@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-8uVq8H05NjZL31TZuNZrdkIxoSpbk4ZmYVpbWhSJdCk=' 'sha256-KJb8jlwkSsa8ewzWn0+QNt7o63wZnDdgQpeMLmfUHNQ=' https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-8uVq8H05NjZL31TZuNZrdkIxoSpbk4ZmYVpbWhSJdCk=' 'sha256-66OvP8xJmStTNfA7iC2lGhsuoI7ut15Ft1zZoaKKbSE=' https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js; script-src-attr 'none'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; frame-src 'none'; form-action 'none'">
 <script>/* MOGU_CSP_RUNTIME_V1 */
 const __moguCsp = (() => {
   const handlers = {"h0": function(event, _p) { togglePartsFilter()
@@ -332,6 +332,24 @@ td.tdy-col { background: #f5fcf9 !important; }
 .color-btn { min-width: 34px; color: #333; border-color: #bbb; font-weight: 600; }
 .color-btn:hover { filter: brightness(.95); }
 #main-tbody td.cell-colored input, #main-tbody td.cell-colored input.excluded-input { color: #1a1a1a !important; }
+/* ★2026-12-23 作業報告書の完了数（緑＝完了・黄＝途中）。手で付けた色があるセルは、その色のまま、下の線だけ出す */
+#main-tbody td.done-full, .done-key.done-full { background: #d8f5e0 !important; box-shadow: inset 0 -4px 0 #2f9e44; }
+#main-tbody td.done-part, .done-key.done-part { background: #fff3c4 !important; box-shadow: inset 0 -4px 0 #f08c00; }
+.donectl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: #555; }
+.done-key { padding: 3px 8px 6px; border-radius: 4px; color: #333; }
+.done-at.warn { color: #b45309; }
+.done-tip { position: fixed; z-index: 250; max-width: 260px; padding: 7px 11px; border-radius: 8px; background: #22313f; color: #fff; font-size: 13px; line-height: 1.5; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.done-tip-day { font-size: 12px; color: #d5dde5; }
+.done-tip-main { font-weight: 700; }
+.done-tip-note { font-size: 11px; color: #ffe08a; }
+/* ★2026-12-23 不良の行（作業報告書から自動。手では入れられない） */
+tr.r-furyo td, tr.r-furyo td.c-type { background: #fdf3f0; }
+td.c-type.lbl-furyo { color: #b3402a; }
+td.fc { text-align: right; padding: 7px 8px; font-size: calc(15px * var(--inv-fs)); font-weight: 600; color: #b3402a; }
+td.fc.plus { color: #1d7a3e; }
+td.fc.off { opacity: .55; font-weight: 400; }
+td.fc.we { background: #ececec !important; }
+.furyo-warn { color: #b45309; }
 #main-tbody td.cell-colored input.minus-val { color: #7a0000 !important; }   /* 赤の背景でも読めるマイナス */
 .state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; color: #bbb; gap: 8px; }
 .state .ico { font-size: 28px; }
@@ -578,6 +596,11 @@ td[data-pp-code].jump-hl { animation: invJumpHl 1.8s ease-out; }
     <button class="btn color-btn" data-color="#adb5bd" style="background:#adb5bd" title="選んだセルを灰にする">灰</button>
     <button class="btn color-btn" data-color="" title="選んだセルの色を消す">消す</button>
   </div>
+  <div class="donectl" id="donectl" title="作業報告書の「検査」の完了数を、出荷の日付の早い順に充てています">
+    <span class="fontctl-lbl">出荷</span><span class="done-key done-full">完了</span><span class="done-key done-part">途中</span>
+    <span class="done-at" id="done-at">作業報告書：読み込み中…</span>
+    <button class="btn" id="btn-done-import">今すぐ取り込む</button>
+  </div>
   <div class="tsp"></div>
   <button class="btn btn-purple" id="btn-parts-filter" data-csp-click="h0" data-csp-source-click="togglePartsFilter()">🔩 部品在庫</button>
   <button class="btn btn-green" id="add-prod-btn">＋ 製品追加</button>
@@ -613,6 +636,9 @@ td[data-pp-code].jump-hl { animation: invJumpHl 1.8s ease-out; }
   <div class="page-loading-msg" id="page-loading-msg">読み込み中...</div>
   <div class="page-loading-time" id="page-loading-time"></div>
 </div>
+
+<!-- ★2026-12-23 出荷の完了と残りの数 -->
+<div class="done-tip" id="done-tip" role="status" hidden></div>
 
 <div class="content">
   <div class="init-panel" id="init-panel">
@@ -1344,7 +1370,7 @@ async function apiOnce_(params) {
     return j;
   }
 }
-const API_SILENT_ACTIONS_ = ['setOnlineStatus', 'getOnlineUsers', 'setCellFocus', 'getCellFocusList', 'getCellHistoryList', 'getPartsStock'];
+const API_SILENT_ACTIONS_ = ['getDoneCounts', 'importDoneCounts', 'setOnlineStatus', 'getOnlineUsers', 'setCellFocus', 'getCellFocusList', 'getCellHistoryList', 'getPartsStock'];
 const API_WRITE_ACTIONS_ = ['saveCell', 'saveInitStock', 'savePartsInitStock', 'saveCellColor', 'addClient', 'updateClient', 'deleteClient',
   'addProduct', 'updateProduct', 'deleteProduct', 'addGroup', 'updateGroup', 'deleteGroup', 'reorderGroups', 'swapProductOrder'];
 function showApiNotice_(text, detail) {
@@ -1713,10 +1739,12 @@ async function loadMonth() {
   loadSat();
   autoConsumeCache = {};
   partsConsumeSeq_++; partsConsumeState_ = 'loading';
+  resetDone_();   // ★2026-12-23 前の取引先・前の月の完了数を残さない
 
   const [pr, mr] = await Promise.all([
     api({ action:'getProducts',  clientId:selCid }),
     api({ action:'getMonthData', clientId:selCid, year:viewYear, month:viewMonth }),
+    fetchDone_(),   // ★2026-12-23 作業報告書の完了数と不良（同時に読む。不良を引く前の在庫を、一瞬でも見せないように待つ）
   ]);
   products  = (pr.products || []).sort((a, b) => (a.order || 9999) - (b.order || 9999));
   mdata     = {};
@@ -1753,6 +1781,7 @@ async function loadMonth() {
       const pr2    = await api({ action:'getPrevMonthLastStock', clientId:selCid, year:viewYear, month:viewMonth });
       const stocks = pr2.stocks || {};
       missing.forEach(p => { initStock[p.id] = stocks[p.id] !== undefined ? parseFloat(stocks[p.id]) : 0; });
+      setCarry_(missing.map(p => p.id));   // ★2026-12-23 前の月の不良
     } catch(e) {
       throw e;
     }
@@ -1766,6 +1795,7 @@ async function loadMonth() {
 
   // 部品の自動消費数をGASから取得（★2026-11-04 待たずに先へ進む）
   loadPartsAutoConsume();
+  doneHold_ = false;   // ★2026-12-23
 }
 
 // 部品自動消費数をGASから非同期取得してキャッシュ
@@ -1883,6 +1913,7 @@ function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
 function calcStock(pid, upToDay) {
   let stock = parseFloat(initStock[pid]);
   if (isNaN(stock)) stock = 0;
+  stock -= furyoUpTo_(pid, upToDay);   // ★2026-12-23 作業報告書の不良
   for (let d = 1; d <= upToDay; d++) {
     const dt  = new Date(viewYear, viewMonth-1, d);
     const dow = dt.getDay();
@@ -2130,6 +2161,13 @@ async function exportExcel() {
         }
         ws2.addRow(row);
       });
+
+      // ★2026-12-23 不良の行（作業報告書から。取り込みの対象外）
+      if (!isPart) {
+        const f = furyoCells_[prod.id] || {}, fRow = [prod.id, prod.code, prod.name, '不良による増減（参考・取込対象外）'];
+        for (let d = 1; d <= days; d++) fRow.push(f[d] ? -f[d] : '');
+        ws2.addRow(fRow);
+      }
 
       // 在庫数行（計算値・参考表示。インポート対象外）
       const zaikoLabel = '在庫数（参考・取込対象外）';
@@ -2429,6 +2467,7 @@ function renderInitPanel() {
         await api({ action:'saveInitStock', clientId:selCid, year:viewYear, month:viewMonth,
                     productId:targetPid, value:val, rowType });
         initStock[targetPid] = val;
+        delete carry_[targetPid];   // ★2026-12-23 手で入れたので、繰り越しではない
         renderTableOnly();
         showToast('月初在庫を保存しました');
       } catch(err) {
@@ -2679,11 +2718,11 @@ function renderTable() {
 
       } else {
         // ── 製品行 ──
-        const allRows = [...PROD_ROW_TYPES, 'zaiko'];
+        const allRows = [...PROD_ROW_TYPES, 'furyo', 'zaiko'];   // ★2026-12-23 不良
         allRows.forEach((rtype, ri) => {
           const isFirst  = ri === 0;
-          const rCls     = { naiji:'r-naiji',shukko:'r-shukko',seikei:'r-seikei',keikaku:'r-keikaku',zaiko:'r-zaiko' }[rtype] || 'r-shukko';
-          const typeLblCls = rtype==='seikei'?' lbl-seikei':rtype==='keikaku'?' lbl-keikaku':'';
+          const rCls     = { naiji:'r-naiji',shukko:'r-shukko',seikei:'r-seikei',keikaku:'r-keikaku',furyo:'r-furyo',zaiko:'r-zaiko' }[rtype] || 'r-shukko';
+          const typeLblCls = rtype==='seikei'?' lbl-seikei':rtype==='keikaku'?' lbl-keikaku':rtype==='furyo'?' lbl-furyo':'';
           lHtml += `<tr class="${rCls}${isFirst?' divider':''}">`;
         rHtml += `<tr class="${rCls}${isFirst?' divider':''}">`;
           if (isFirst) {
@@ -2720,8 +2759,8 @@ function renderTable() {
             </td>`;
           }
           // c-type を lHtml に出力し、rHtmlには出さない
-          const keikakuNote = rtype === 'keikaku' ? ' <span class="keikaku-note">在庫計算：成形数優先</span>' : '';
-          lHtml += `<td class="c-type${typeLblCls}" style="padding:6px 10px;font-size:calc(12px * var(--inv-fs));font-weight:500;white-space:normal;line-height:1.4">${PROD_ROW_LABELS[rtype]||''}${keikakuNote}</td>`;
+          const keikakuNote = rtype === 'keikaku' ? ' <span class="keikaku-note">在庫計算：成形数優先</span>' : rtype === 'furyo' ? furyoNoteHtml_(prod.id) : '';
+          lHtml += `<td class="c-type${typeLblCls}" style="padding:6px 10px;font-size:calc(12px * var(--inv-fs));font-weight:500;white-space:normal;line-height:1.4">${rtype === 'furyo' ? '不良' : PROD_ROW_LABELS[rtype]||''}${keikakuNote}</td>`;
           lHtml += '</tr>';
 
           for (let d=1; d<=days; d++) {
@@ -2731,6 +2770,7 @@ function renderTable() {
             const tdy = dt.getTime()===TODAY.getTime();
             const tdyCls = (!isSun&&tdy)?' tdy-col':'';
 
+            if (rtype === 'furyo') { rHtml += furyoCellHtml_(prod.id, d, isSun, tdyCls); continue; }   // ★2026-12-23
             if (rtype === 'zaiko') {
               if (isSun) { rHtml+=`<td class="zc we"></td>`; continue; }
               const z = calcStock(prod.id, d);
@@ -2761,7 +2801,10 @@ function renderTable() {
           // ── 合計列（右端固定） ──
           let totalVal = '';
           let totalCls = '';
-          if (rtype === 'zaiko') {
+          if (rtype === 'furyo') {   // ★2026-12-23 不良の月の合計
+            const f = Object.values(furyoCells_[prod.id] || {}).reduce((s, n) => s + n, 0);
+            if (f) totalVal = furyoText_(f);
+          } else if (rtype === 'zaiko') {
             // 月末の最後の稼働日（日曜日以外）の在庫数
             let lastStock = null;
             for (let d = days; d >= 1; d--) {
@@ -2905,6 +2948,7 @@ function renderTable() {
   applyCellEditBadges();
   applyCellColors_();
   updateColorCtl_();
+  drawDone_();   // ★2026-12-23 作業報告書の完了数
 }
 
 function renderTableOnly() { renderTable(); checkWarnItems(); }
@@ -3011,6 +3055,209 @@ document.querySelectorAll('#colorctl .color-btn').forEach(b => {
   b.addEventListener('mousedown', e => e.preventDefault());   // 押してもセルから外れない（選んだセルのまま）
   b.addEventListener('click', () => applyCellColor_(b.dataset.color));
 });
+
+// ============================================================
+//  ★2026-12-23 作業報告書の完了数：出荷の色（緑＝完了・黄＝途中）と、残りの数の吹き出し
+//   ・完了数は GAS が返す。ここでは出荷の日付の早い順に充てて見せるだけ（数字も、手で付けた色も変えない）
+//   ・不良は、作業報告書から自動で入る行。引き始める日からの分だけ、在庫数から引く（手では入れられない＝二重に引かないように）
+//   ・読めなくても、在庫の表は今までどおり使える（在庫は、不良を引く前の数）
+// ============================================================
+let doneData_  = null;        // GAS の答え。null＝まだ届いていない
+let doneState_ = 'loading';   // loading／ok／failed（failed の間は、前に届いた数も使わない）
+let doneSeq_   = 0;
+let doneCells_ = {};          // `${pid}_${d}` → { qty, done }
+let doneTipFor_ = null;
+let doneRetry_ = 0;
+let doneReq_ = 0, doneGot_ = 0;   // 後から頼んだ答えより古い答えで、上書きしない
+let doneHold_ = false;            // 月の読み込みの途中（終わりに表を作り直すので、ここでは描かない）
+let furyoCells_ = {};             // pid → { 日: 在庫から減る数（増えるときはマイナス） }
+let carry_ = {};                  // 月初在庫を前の月から繰り越した製品。pid → { raw 不良を引く前, shown 引いたあと }
+const DONE_NOTES_ = {
+  cross: '反映先の候補が複数あるため、この報告の反映を保留しました。取引先と整番を確認してください。',
+  dup:   '同じ製品が2つ登録されているので、完了の数を決められません',
+  mixed: '同じ品番に整番が2つ以上あり、どちらか分からない報告があります（その分は入っていません）',
+  other: '同じ品番の、別の整番の報告だけがあります。整番が合っているか確かめてください'
+};
+const DONE_ERR_ = {
+  import_busy: 'いま、ほかの取り込みが動いています。少し待ってから押してください',
+  report_not_set: '作業報告書の表が、まだ設定されていません',
+};
+function doneDayText_(day) { return `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`; }
+
+async function fetchDone_() {   // 読めたら true。失敗しても止めない
+  const seq = doneSeq_, my = ++doneReq_, clientId = selCid;
+  if (!clientId) return false;
+  if (!doneData_) { doneState_ = 'loading'; drawDoneAt_(); }
+  let r = null;
+  try { r = await api({ action:'getDoneCounts', clientId, year:viewYear, month:viewMonth }); } catch (e) { r = null; }
+  if (seq !== doneSeq_ || my < doneGot_) return false;   // 待っている間に、取引先か月が変わった
+  doneGot_ = my;
+  const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), F = r && r.furyo;
+  const ok = !!r && typeof r.at === 'string' && typeof r.inRange === 'boolean' && Number.isInteger(r.grace) &&
+    [r.rows, r.ships].every(a => Array.isArray(a) && a.every(x => Array.isArray(x) && typeof x[0] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x[1]) && typeof x[2] === 'number')) &&
+    obj(r.starts) && obj(r.notes) && obj(F) && /^(\d{4}-\d{2}-\d{2})?$/.test(F.from) && Array.isArray(F.cells) &&
+    F.cells.every(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]) && Number.isFinite(x[2])) && obj(F.prev) && Object.values(F.prev).every(Number.isFinite) && obj(F.notes);
+  doneState_ = ok ? 'ok' : 'failed';
+  if (!ok) {   // 前の数を、確かな数として使い続けない。1分あけて読み直す
+    doneData_ = null; furyoCells_ = {};
+    clearTimeout(doneRetry_); doneRetry_ = setTimeout(() => { if (doneState_ === 'failed' && !document.hidden && currentUser && selCid) refreshDone_(); }, 60000);
+    return false;
+  }
+  doneData_ = r;
+  furyoCells_ = {};
+  F.cells.forEach(([pid, d, n]) => { (furyoCells_[pid] = furyoCells_[pid] || {})[d] = n; });
+  return true;
+}
+async function refreshDone_() {   // 開いたままで新しい数にする。不良が変わったときだけ、表を作り直す（打ちかけの数字は保つ）
+  const before = JSON.stringify(doneData_ && doneData_.furyo);
+  await fetchDone_();
+  if (doneHold_) { drawDoneAt_(); return; }
+  if (JSON.stringify(doneData_ && doneData_.furyo) !== before) { applyCarry_(); renderTableKeepFocus_(); renderInitPanel(); }
+  else drawDone_();
+}
+function resetDone_() { doneSeq_++; doneData_ = null; doneCells_ = {}; furyoCells_ = {}; carry_ = {}; doneHold_ = true; }
+
+// 前の月から繰り越した月初在庫から、前の月の不良を引く。手で入れ直した月初在庫には触らない
+function setCarry_(pids) { pids.forEach(pid => { carry_[pid] = { raw: initStock[pid], shown: initStock[pid] }; }); applyCarry_(); }
+function applyCarry_() {
+  Object.keys(carry_).forEach(pid => {
+    const c = carry_[pid];
+    if (initStock[pid] !== c.shown) { delete carry_[pid]; return; }
+    initStock[pid] = c.shown = c.raw - ((doneData_ && doneData_.furyo.prev[pid]) || 0);
+  });
+}
+// 不良を在庫から引く製品か（いつの分から引くかは furyoFromDay_）。月初在庫が今月にも前の月にも無い製品は、まだ引かない（在庫を入れる前の製品が、全部マイナスに見えるため）
+function furyoOn_(pid) {
+  const F = doneData_ && doneData_.furyo, c = carry_[pid];
+  return !!F && (!c || initStock[pid] !== c.shown || Object.prototype.hasOwnProperty.call(F.prev, pid));
+}
+function furyoFromDay_() {   // 見ている月の何日から引くか（前の月から引いていれば1、この月では引かなければ99）
+  const F = doneData_ && doneData_.furyo, ym = `${viewYear}-${String(viewMonth).padStart(2, '0')}`;
+  return !F || !F.from || F.from.slice(0, 7) > ym ? 99 : F.from.slice(0, 7) < ym ? 1 : Number(F.from.slice(8));
+}
+function furyoUpTo_(pid, upToDay) {   // その日までに、在庫から減る数。日曜に見つかった分も入れる
+  const cells = furyoCells_[pid];
+  if (!cells || !furyoOn_(pid)) return 0;
+  const from = furyoFromDay_();
+  return Object.keys(cells).reduce((s, d) => s + (Number(d) >= from && Number(d) <= upToDay ? cells[d] : 0), 0);
+}
+function furyoText_(n) { return n > 0 ? '−' + n.toLocaleString() : '+' + (-n).toLocaleString(); }   // 在庫の増減で見せる
+function furyoNoteHtml_(pid) {
+  const D = doneData_, F = D && D.furyo, from = furyoFromDay_();
+  if (D && D.scopeHold) return ' <span class="furyo-warn">確かめられない台帳があり、反映を保留中</span>';
+  if (F && F.notes[pid] === 'cross') return ' <span class="furyo-warn">反映先が複数ある不良は反映保留</span>';
+  const t = !D ? '読めませんでした（在庫から引いていません）' : !D.at ? 'まだ取り込んでいません' : !F.from ? '見るだけ（在庫から引いていません）'
+    : from === 99 ? `${Number(F.from.slice(0, 4))}/${doneDayText_(F.from)} から在庫に入れます` : !furyoOn_(pid) ? '月初在庫を入れると、在庫から引きます'
+    : from > 1 ? `${doneDayText_(F.from)} の分から在庫に入れています` : '作業報告書から（自動）';
+  const note = F && DONE_NOTES_[F.notes[pid]];
+  return ` <span class="keikaku-note">${escH(t)}</span>` + (note ? `<span class="keikaku-note furyo-warn" title="${escAttr(note)}">⚠ 入っていない不良があります</span>` : '');
+}
+function furyoCellHtml_(pid, d, isSun, tdyCls) {
+  const n = (furyoCells_[pid] || {})[d];
+  if (!n) return `<td class="fc${isSun ? ' we' : tdyCls}"></td>`;
+  return `<td class="fc${isSun ? ' we' : tdyCls}${n < 0 ? ' plus' : ''}${furyoOn_(pid) && d >= furyoFromDay_() ? '' : ' off'}">${furyoText_(n)}</td>`;
+}
+
+// 1つの製品の、見ている月の出荷に、完了数を充てる。→ { 日: { qty, done } }
+//   ・出荷の日付の早い順に充てる。余った分は、次の出荷（次の月も）に回す
+//   ・grace 日より前の出荷には、あとの完了を充てない（もう出荷したはず。報告が1件抜けても、そのあとの出荷がずっと足りなく見えないように）
+//   ・数えはじめは、月初在庫を入れた月の1日（無ければ最初の出荷の日）。それより grace 日を超えて前の完了は、どこへ出たか分からないので使わない
+function assignDone_(pid) {
+  const D = doneData_, out = {}, pad = n => String(n).padStart(2, '0'), back = day => new Date(Date.parse(day) - D.grace * 86400000).toISOString().slice(0, 10);
+  const ships = D.ships.filter(x => x[0] === pid).map(x => ({ day: x[1], qty: x[2], left: x[2] })).sort((a, b) => (a.day < b.day ? -1 : 1));
+  for (let d = 1; d <= daysInMonth(viewYear, viewMonth); d++) {
+    const qty = parseFloat(mdata[`${pid}_shukko_${d}`]);
+    if (!(qty > 0) || new Date(viewYear, viewMonth - 1, d).getDay() === 0) continue;
+    ships.push(out[d] = { day: `${viewYear}-${pad(viewMonth)}-${pad(d)}`, qty, left: qty });
+  }
+  const start = D.starts[pid] || (ships[0] && ships[0].day);
+  if (!start) return out;
+  D.rows.filter(x => x[0] === pid && x[1] >= back(start)).sort((a, b) => (a[1] < b[1] ? -1 : 1)).forEach(([, day, n]) => {
+    const from = back(day);
+    for (const s of ships) {
+      if (n <= 0) break;
+      if (s.day < from || s.left <= 0) continue;
+      const k = Math.min(n, s.left);
+      s.left -= k; n -= k;
+    }
+  });
+  Object.keys(out).forEach(d => { out[d].done = out[d].qty - out[d].left; });
+  return out;
+}
+function drawDone_() {
+  doneCells_ = {};
+  const use = !!doneData_ && !!doneData_.at && doneData_.inRange, memo = {};
+  document.querySelectorAll('#main-tbody tr.r-shukko input[data-rt="shukko"]').forEach(i => {
+    const { pid, d } = i.dataset, td = i.closest('td');
+    const c = use ? (memo[pid] = memo[pid] || assignDone_(pid))[d] : null;
+    if (c) doneCells_[`${pid}_${d}`] = c;
+    td.classList.toggle('done-full', !!c && c.done >= c.qty);
+    td.classList.toggle('done-part', !!c && c.done > 0 && c.done < c.qty);
+  });
+  drawDoneAt_();
+  if (doneTipFor_) showDoneTip_(doneTipFor_.isConnected ? doneTipFor_ : null);
+}
+function drawDoneAt_() {
+  const el = document.getElementById('done-at'), D = doneData_;
+  let t = '読み込み中…', warn = false;
+  if (!D && doneState_ === 'failed') { t = '読めませんでした（在庫は、不良を引く前の数です）'; warn = true; }
+  else if (D && D.scopeHold) { t = '確かめられない在庫台帳があるので、出荷の色と不良の反映を保留しています'; warn = true; }
+  else if (D && !D.at) { t = 'まだ取り込んでいません'; warn = true; }
+  else if (D && !D.inRange) t = '今月から離れた月は、色を出しません';
+  else if (D) {
+    const old = Date.now() - Date.parse(D.at.replace(' ', 'T') + ':00+09:00') > 86400000;   // 自動の取り込みが止まっていないか
+    t = `${doneDayText_(D.at)} ${D.at.slice(11)} の取り込み` + (old ? '（1日以上前です）' : '') + (D.skipped ? `・読めない報告 ${D.skipped}件` : '') +
+      (D.cut ? '・古い報告を読み切れていません' : '') + (doneState_ === 'failed' ? '・新しい数を読めませんでした' : '');
+    warn = old || !!D.skipped || !!D.cut || doneState_ === 'failed';
+  }
+  if (D && (Object.values(D.notes).includes('cross') || Object.values(D.furyo.notes).includes('cross'))) {
+    t += '・反映先が複数ある報告は反映保留。取引先と整番を確認してください';
+    warn = true;
+  }
+  el.textContent = '作業報告書：' + t;
+  el.classList.toggle('warn', warn);
+}
+// 出荷の数にカーソルを合わせる（スマホ・タブレットはタップ）と、完了と残りの数を出す
+function showDoneTip_(input) {
+  const tip = document.getElementById('done-tip'), c = input && doneCells_[`${input.dataset.pid}_${input.dataset.d}`];
+  doneTipFor_ = c ? input : null;
+  tip.hidden = !c;
+  if (!c) return;
+  const note = DONE_NOTES_[doneData_.notes[input.dataset.pid]] || '', left = c.qty - c.done;
+  const line = (cls, text) => { const e = document.createElement('div'); e.className = cls; e.textContent = text; return e; };
+  tip.replaceChildren(
+    line('done-tip-day', `${doneDayText_(c.day)} の出荷 ${c.qty.toLocaleString()}`),
+    line('done-tip-main', left <= 0 ? '検査 完了' : `検査の完了 ${c.done.toLocaleString()}　残り ${left.toLocaleString()}`),
+    ...(note ? [line('done-tip-note', note)] : []));
+  const a = input.closest('td').getBoundingClientRect(), b = tip.getBoundingClientRect();
+  tip.style.left = Math.max(4, Math.min(innerWidth - b.width - 4, a.left + a.width / 2 - b.width / 2)) + 'px';
+  tip.style.top = (a.top - b.height - 6 >= 4 ? a.top - b.height - 6 : a.bottom + 6) + 'px';
+}
+(() => {
+  const body = document.getElementById('main-tbody');
+  const cell = e => { const td = e.target.closest && e.target.closest('tr.r-shukko td.nc'); return td ? td.querySelector('input[data-rt="shukko"]') : null; };
+  ['mouseover', 'click'].forEach(t => body.addEventListener(t, e => showDoneTip_(cell(e))));
+  body.addEventListener('mouseleave', () => showDoneTip_(null));
+  document.querySelector('.tscroll').addEventListener('scroll', () => { if (doneTipFor_) showDoneTip_(doneTipFor_); }, { passive: true });
+  // 月初在庫：繰り越しの数（初めは 0）と同じ数を打つと、ブラウザは「変わっていない」と見て保存しない。打ったのなら保存する（0個の製品も「0」と入れられるように）
+  const init = document.getElementById('init-items');
+  init.addEventListener('input', e => { e.target.dataset.typed = '1'; });
+  init.addEventListener('change', e => { delete e.target.dataset.typed; }, true);
+  init.addEventListener('focusout', e => { const i = e.target; if (i.dataset.typed && i.value !== '' && carry_[i.dataset.pid]) i.dispatchEvent(new Event('change', { bubbles: true })); });
+  document.getElementById('btn-done-import').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = '取り込み中…';
+    try {
+      const r = await api({ action:'importDoneCounts' });
+      showToast(r.fresh === false ? 'さきほど取り込んだばかりです' : '作業報告書の数を取り込みました');
+      await refreshDone_();
+    } catch (err) {
+      showToast(DONE_ERR_[String(err && err.message)] || '取り込めませんでした。前に取り込んだ数のままです');
+    } finally { b.disabled = false; b.textContent = '今すぐ取り込む'; }
+  });
+  setInterval(() => { if (!document.hidden && currentUser && selCid) refreshDone_(); }, 10 * 60000);   // 開いたままでも、10分ごとに新しい数にする
+})();
 
 // ============================================================
 //  列固定：左の2列は CSS の sticky（★2026-10-27 前は scroll のあとに transform で追いかけていた＝携帯で列が揺れた）
